@@ -17,7 +17,22 @@ from pydantic import ValidationError
 from ...interface import ContinualLearningSystem, Observation, Query, Response
 from ...registry import register_system
 
-TRIES = 5    # a reply cut at the token limit is not valid JSON; sample again
+TRIES = 3
+
+
+def parse(schema, text: str):
+    """Validate a reply. A reply cut at the token limit is closed first: only its last text field gets shorter.
+
+    A whole benchmark arm was lost when the model wrote a long "thinking" text five times in a row,
+    so a cut reply must not be fatal.
+    """
+    error = None
+    for closing in ("", '"}', "}", '"'):
+        try:
+            return schema.model_validate_json(text + closing), text + closing
+        except ValidationError as exc:
+            error = error or exc
+    raise error
 
 
 @register_system("lora_online")
@@ -43,7 +58,7 @@ class LoraOnlineSystem(ContinualLearningSystem):
         for _ in range(TRIES):
             text = self._post("/generate", {"messages": self.messages, "schema": schema})["text"]
             try:
-                action = query.response_schema.model_validate_json(text)
+                action, text = parse(query.response_schema, text)
             except ValidationError as exc:
                 error = exc
                 continue

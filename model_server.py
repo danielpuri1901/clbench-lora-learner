@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 FAKE = "--fake" in sys.argv
 LOCK = threading.Lock()              # ponytail: one request at a time, one adapter. Per-run adapters if runs go parallel.
 MODEL = "Qwen/Qwen3-4B-Instruct-2507"
-MAX_NEW = 600                        # reply tokens. 200 cut the "thinking" text mid-string on the first GPU run
+MAX_NEW = 300                        # reply tokens. The system closes a reply that is cut here, so a long text is not fatal
 SHORT = "\n\nAnswer with one compact JSON object. Keep every text field to one short sentence."
 TRAIN_TOKENS = 2000                  # ponytail: only the last 2,000 tokens of an instance are trained on (T4 memory)
 STEPS, LR = 3, 1e-4                  # gradient steps per finished instance

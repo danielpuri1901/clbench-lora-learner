@@ -65,6 +65,22 @@ def test_fit():
     assert count(kept) <= 35 and dropped == 2 and kept[0]["role"] == "user" and kept[-1] is turns[-1]
 
 
+def test_parse(System):
+    """A reply cut mid-text is closed and keeps its action; a reply with no usable fields still fails."""
+    parse = sys.modules[System.__module__].parse
+    whole = '{"action": "CALL", "thinking": "pot odds are fine"}'
+    assert parse(PokerAction, whole)[0].action == "CALL"
+    cut = '{\n  "action": "CALL",\n  "thinking": "to preserve equity. We do'
+    action, text = parse(PokerAction, cut)
+    assert action.action == "CALL" and action.thinking.endswith("We do") and action.amount is None and text.endswith('"}')
+    assert parse(PokerAction, '{"thinking": "x", "action": "FOLD", "amount": 4')[0].amount == 4     # cut after a number
+    try:
+        parse(PokerAction, '{"thinking": "no action yet')
+        raise SystemExit("expected a validation error: the action field is missing")
+    except Exception as exc:
+        assert type(exc).__name__ == "ValidationError", exc
+
+
 def main():
     test_fit()
     log = tempfile.TemporaryFile()
@@ -76,6 +92,7 @@ def main():
             except OSError:
                 time.sleep(0.1)
         System = load_system()
+        test_parse(System)
         system = System(url=f"http://127.0.0.1:{PORT}")
         system.reset()
         query = Query("You hold A K. Act.", PokerAction)

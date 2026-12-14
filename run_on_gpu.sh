@@ -16,7 +16,7 @@ export PATH=$HOME/.local/bin:$PATH
 python -m http.server 8080 --directory $OUT > /dev/null 2>&1 &
 say() { echo "$(date -u +%H:%M:%S) $*" | tee -a $OUT/STATUS; }
 fail() { say "FAILED: $*"; touch $OUT/FAILED; sleep infinity; }
-healthy() { python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8001/health', timeout=3)" 2> /dev/null; }
+healthy() { python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:$1/health', timeout=3)" 2> /dev/null; }
 
 say "start as $(id -un 2> /dev/null || id -u), hands=$HANDS runs=$RUNS"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader >> $OUT/STATUS 2>&1
@@ -26,15 +26,20 @@ say "install"
 python -m pip install -q --user --break-system-packages peft bitsandbytes accelerate lm-format-enforcer uv \
   > $OUT/install.log 2>&1 || fail "pip install"
 
-say "start model server"
-PROMPT_TOKENS=${PROMPT_TOKENS:-40000} python $HERE/model_server.py 8001 > $OUT/model_server.log 2>&1 &
-SERVER=$!
-for i in $(seq 1 180); do
-  healthy && break
-  kill -0 $SERVER 2> /dev/null || fail "model server stopped, see model_server.log"
-  sleep 5
-done
-healthy || fail "model server did not start in 15 minutes"
+# Two model servers on the one GPU, so two arms can run side by side. Each holds its own adapter.
+start_server() {    # port
+  PROMPT_TOKENS=${PROMPT_TOKENS:-40000} python $HERE/model_server.py $1 > $OUT/model_server_$1.log 2>&1 &
+  local pid=$!
+  for i in $(seq 1 180); do
+    healthy $1 && return 0
+    kill -0 $pid 2> /dev/null || fail "model server $1 stopped, see model_server_$1.log"
+    sleep 5
+  done
+  fail "model server $1 did not start in 15 minutes"
+}
+say "start model servers"
+start_server 8001    # the first start downloads the model; the second reuses the files
+start_server 8002
 
 say "fetch benchmark $BENCH"
 python - <<PY >> $OUT/install.log 2>&1 || fail "download benchmark"
@@ -54,14 +59,18 @@ json.dump({"id": "calling_station_$HANDS", "display_name": "Calling Station ($HA
           open("$CLB/src/tasks/exploitable_poker/schedules/calling_station_$HANDS.json", "w"), indent=2)
 PY
 
-for arm in none prompt lora; do
-  say "arm $arm: start"
+run_arm() {    # arm port
+  say "arm $1: start on server $2"
   uv run clbench run exploitable_poker --schedule calling_station_$HANDS --system lora_online \
-    --system-params "{\"memory\": \"$arm\", \"name\": \"memory_$arm\"}" \
-    --max-workers 1 --no-live-dashboard --no-live-server > $OUT/arm_$arm.log 2>&1 \
-    && say "arm $arm: done" || say "arm $arm: FAILED, see arm_$arm.log"
-  grep -E "Final cumulative|Baseline reward total|cumulative_gain=" $OUT/arm_$arm.log >> $OUT/STATUS
-done
+    --system-params "{\"memory\": \"$1\", \"name\": \"memory_$1\", \"url\": \"http://127.0.0.1:$2\"}" \
+    --max-workers 1 --no-live-dashboard --no-live-server > $OUT/arm_$1.log 2>&1 \
+    && say "arm $1: done" || say "arm $1: FAILED, see arm_$1.log"
+  { echo "arm $1:"; grep -E "Final cumulative|Baseline reward total|cumulative_gain=" $OUT/arm_$1.log; } >> $OUT/STATUS
+}
+run_arm none 8001 &
+run_arm lora 8002 &
+wait
+run_arm prompt 8001    # alone: its long prompts need the GPU memory for themselves
 cp -r $CLB/results $OUT/clb_results 2> /dev/null
 say "all arms finished"
 touch $OUT/DONE

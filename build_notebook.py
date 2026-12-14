@@ -52,6 +52,10 @@ print(sum(l.startswith("/generate") for l in lines), "generate |", len(updates),
       sum(l.startswith("/reset") for l in lines), "reset |", sum(l.startswith("error") for l in lines), "errors")
 for l in [l for l in lines if l.startswith("error")][:5]:
     print(l)
+calls = [json.loads(l.split(" ", 1)[1]) for l in lines if l.startswith("/generate ")]
+if calls:
+    print("reply tokens: mean", round(sum(c["reply_tokens"] for c in calls) / len(calls)), "| at the limit", sum(c["reply_tokens"] >= 600 for c in calls),
+          "| longest prompt", max(c["prompt_tokens"] for c in calls))
 if updates:
     mean = lambda key: sum(u[key] for u in updates) / len(updates)
     print(f"update loss, mean of {{len(updates)}}: before {{mean('loss_before'):.3f}} after {{mean('loss_after'):.3f}} | tokens per update {{mean('tokens'):.0f}}")

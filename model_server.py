@@ -12,7 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 FAKE = "--fake" in sys.argv
 LOCK = threading.Lock()              # ponytail: one request at a time, one adapter. Per-run adapters if runs go parallel.
 MODEL = "Qwen/Qwen3-4B-Instruct-2507"
-MAX_NEW = 200                        # reply tokens
+MAX_NEW = 600                        # reply tokens. 200 cut the "thinking" text mid-string on the first GPU run
+SHORT = "\n\nAnswer with one compact JSON object. Keep every text field to one short sentence."
 TRAIN_TOKENS = 2000                  # ponytail: only the last 2,000 tokens of an instance are trained on (T4 memory)
 STEPS, LR = 3, 1e-4                  # gradient steps per finished instance
 
@@ -57,13 +58,16 @@ def generate(messages, schema):
     if FAKE:
         return {"text": '{"thinking": "x", "action": "CALL", "amount": null}'}
     model.eval()
+    messages = messages[:-1] + [{**messages[-1], "content": messages[-1]["content"] + SHORT}]
     prompt = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
     enc = tok(prompt, return_tensors="pt", add_special_tokens=False).to("cuda")
     allowed = build_transformers_prefix_allowed_tokens_fn(ENFORCER_DATA, JsonSchemaParser(schema))
     with torch.no_grad():
         out = model.generate(**enc, max_new_tokens=MAX_NEW, do_sample=True, temperature=0.7, top_p=0.95, use_cache=True,
                              prefix_allowed_tokens_fn=allowed, pad_token_id=END, eos_token_id=END)
-    return {"text": tok.decode(out[0][enc["input_ids"].shape[1]:], skip_special_tokens=True).strip()}
+    new = out[0][enc["input_ids"].shape[1]:]
+    return {"text": tok.decode(new, skip_special_tokens=True).strip(), "prompt_tokens": enc["input_ids"].shape[1],
+            "reply_tokens": len(new)}
 
 
 def update(messages):

@@ -31,7 +31,9 @@ This repo tests the other option on a small open model (Qwen3-4B on one free Kag
 |---|---|---|---|
 | Prompt memory (`icl`), vLLM fp16 | 5 hands x 3 runs | -7.3 big blinds | 2026-12-14. Too few hands to show learning |
 | LoRA memory (`lora_online`), 4-bit | 5 hands x 3 runs | -0.6 big blinds | 2026-12-14. 20 updates, 0 errors. Update loss 0.931 to 0.733 |
+| LoRA memory (`lora_online`), 4-bit, Kaggle T4 | 30 hands x 3 runs | +0.07 big blinds | 2026-12-14. Gain per run: -2.5, +3.5, +5.5 (total over 30 hands). 120 updates, 0 errors. Update loss 0.484 to 0.371 |
 
-Both gains are inside noise: one poker hand can move a run by tens of big blinds, and each run has 5 hands.
+The 30-hand gain is positive but not separable from zero: mean +2.2 per run, standard error about 2.4.
+The first two rows are inside noise too: one poker hand can move a run by tens of big blinds, and each run has 5 hands.
 The two rows also use different inference stacks, so compare each system with its own no-memory baseline only.
 What the runs do show: both systems complete the benchmark on a free T4, and the adapter update lowers loss on the hand it trained on.

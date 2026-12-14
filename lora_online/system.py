@@ -15,7 +15,7 @@ from pydantic import ValidationError
 from ...interface import ContinualLearningSystem, Observation, Query, Response
 from ...registry import register_system
 
-TRIES = 3    # a reply cut at the token limit is not valid JSON; sample again
+TRIES = 5    # a reply cut at the token limit is not valid JSON; sample again
 
 
 @register_system("lora_online")

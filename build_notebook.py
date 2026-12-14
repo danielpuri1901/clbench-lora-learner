@@ -7,8 +7,9 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 W = "/kaggle/working"
+HANDS = 30    # one opponent type for all hands, so there is one thing to learn
 
-MD = """# LoRA online learner on Continual Learning Bench: poker quick test
+MD = f"""# LoRA online learner on Continual Learning Bench: poker, {HANDS} hands
 
 Question: does a system that stores experience in LoRA weights, not in the prompt, show a gain on the benchmark?
 
@@ -39,10 +40,17 @@ print("model server ready")
 !git -C {W}/clb rev-parse HEAD
 !cd {W}/clb && uv sync -q --python 3.13 --extra poker 2>&1 | tail -3
 !cp -r {W}/lora_online {W}/clb/src/systems/lora_online
+import json
+schedule = {{"id": "calling_station_{HANDS}", "display_name": "Calling Station ({HANDS} Hands)",
+            "description": "Single-stage schedule against the calling-station opponent.", "tags": ["single_variant"],
+            "run_defaults": {{"runs": 3, "max_workers": 1, "mode": "permute"}},
+            "stages": [{{"variant": "calling_station", "label": "Calling Station", "notify_change": False,
+                        "schedule": {{"num_instances": {HANDS}, "seed": 42}}}}]}}
+json.dump(schedule, open("{W}/clb/src/tasks/exploitable_poker/schedules/calling_station_{HANDS}.json", "w"), indent=2)
 """
-RUN = f"""# 6. Wiring check, then the quick test: 5 hands x 3 runs, stateful and stateless, one at a time
+RUN = f"""# 6. Wiring check, then {HANDS} hands x 3 runs, stateful and stateless, one at a time (about 3 hours)
 !cd {W}/clb && uv run clbench smoke exploitable_poker -s lora_online --schedule quick_test 2>&1 | tail -15
-!cd {W}/clb && uv run clbench run exploitable_poker --schedule quick_test --system lora_online --max-workers 1 --no-live-dashboard --no-live-server 2>&1 | tail -45
+!cd {W}/clb && uv run clbench run exploitable_poker --schedule calling_station_{HANDS} --system lora_online --max-workers 1 --no-live-dashboard --no-live-server 2>&1 | tail -45
 """
 REPORT = f"""# 7. What the model server did: calls, errors, and the loss of each adapter update
 import json

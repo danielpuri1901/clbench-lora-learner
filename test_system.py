@@ -53,7 +53,20 @@ def load_system():
     return registry["lora_online"]
 
 
+def test_fit():
+    """The prompt cap drops whole old turns and keeps a user turn first."""
+    sys.argv.append("--fake")
+    fit = importlib.import_module("model_server").fit
+    sys.argv.remove("--fake")
+    turns = [{"role": r, "content": "x" * 10} for r in ("user", "assistant", "user", "user", "assistant", "user")]
+    count = lambda m: sum(len(t["content"]) for t in m)
+    assert fit(turns, count, 60) == (turns, 0)                           # fits: nothing dropped
+    kept, dropped = fit(turns, count, 35)
+    assert count(kept) <= 35 and dropped == 2 and kept[0]["role"] == "user" and kept[-1] is turns[-1]
+
+
 def main():
+    test_fit()
     log = tempfile.TemporaryFile()
     server = subprocess.Popen([sys.executable, str(HERE / "model_server.py"), str(PORT), "--fake"], stdout=log, stderr=log)
     try:
@@ -78,10 +91,23 @@ def main():
         system.reset()
         assert system.updates == []
 
-        control = System(url=f"http://127.0.0.1:{PORT}", learn=False)
-        control.respond(query)
-        control.observe(Observation("you lost 10", instance_complete=True))
-        assert control.messages == [] and control.updates == []          # control: never updates
+        none = System(url=f"http://127.0.0.1:{PORT}", memory="none")
+        none.respond(query)
+        none.observe(Observation("you lost 10", instance_complete=True))
+        assert none.messages == [] and none.updates == []                # none: no update, prompt emptied
+
+        prompt = System(url=f"http://127.0.0.1:{PORT}", memory="prompt")
+        prompt.respond(query)
+        prompt.observe(Observation("you lost 10", instance_complete=True))
+        assert len(prompt.messages) == 3 and prompt.updates == []        # prompt: no update, turns kept
+        prompt.reset()
+        assert prompt.messages == []
+
+        try:
+            System(memory="weights")
+            raise SystemExit("expected ValueError for an unknown memory kind")
+        except ValueError:
+            pass
         print("test_system pass")
     finally:
         server.kill()

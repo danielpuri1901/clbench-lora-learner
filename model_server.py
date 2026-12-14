@@ -16,6 +16,7 @@ MAX_NEW = 600                        # reply tokens. 200 cut the "thinking" text
 SHORT = "\n\nAnswer with one compact JSON object. Keep every text field to one short sentence."
 TRAIN_TOKENS = 2000                  # ponytail: only the last 2,000 tokens of an instance are trained on (T4 memory)
 STEPS, LR = 3, 1e-4                  # gradient steps per finished instance
+PROMPT_TOKENS = int(__import__("os").environ.get("PROMPT_TOKENS", "8000"))   # older turns are dropped past this
 
 if not FAKE:
     import torch
@@ -43,6 +44,15 @@ if not FAKE:
     optimizer = torch.optim.AdamW(params, lr=LR)
 
 
+def fit(messages, count_tokens, cap):
+    """Drop the oldest turns until the prompt fits. Returns (messages, turns dropped). The first turn stays a user turn."""
+    dropped = 0
+    while count_tokens(messages) > cap and len(messages) >= 3:
+        messages = messages[2:] if messages[1]["role"] != "user" else messages[1:]
+        dropped += 1
+    return messages, dropped
+
+
 def reset():
     if FAKE:
         return {}
@@ -59,15 +69,16 @@ def generate(messages, schema):
         return {"text": '{"thinking": "x", "action": "CALL", "amount": null}'}
     model.eval()
     messages = messages[:-1] + [{**messages[-1], "content": messages[-1]["content"] + SHORT}]
-    prompt = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-    enc = tok(prompt, return_tensors="pt", add_special_tokens=False).to("cuda")
+    render = lambda m: tok.apply_chat_template(m, tokenize=False, add_generation_prompt=True)
+    messages, dropped = fit(messages, lambda m: len(tok(render(m), add_special_tokens=False)["input_ids"]), PROMPT_TOKENS)
+    enc = tok(render(messages), return_tensors="pt", add_special_tokens=False).to("cuda")
     allowed = build_transformers_prefix_allowed_tokens_fn(ENFORCER_DATA, JsonSchemaParser(schema))
     with torch.no_grad():
         out = model.generate(**enc, max_new_tokens=MAX_NEW, do_sample=True, temperature=0.7, top_p=0.95, use_cache=True,
                              prefix_allowed_tokens_fn=allowed, pad_token_id=END, eos_token_id=END)
     new = out[0][enc["input_ids"].shape[1]:]
     return {"text": tok.decode(new, skip_special_tokens=True).strip(), "prompt_tokens": enc["input_ids"].shape[1],
-            "reply_tokens": len(new)}
+            "reply_tokens": len(new), "dropped_turns": dropped}
 
 
 def update(messages):

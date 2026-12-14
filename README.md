@@ -21,6 +21,7 @@ This repo tests the other option on a small open model (Qwen3-4B on one free Kag
 | `lora_online/` | The benchmark system. Copy it to `src/systems/lora_online/` in the benchmark |
 | `test_system.py` | Test of the system against a fake model server |
 | `build_notebook.py` | Writes the Kaggle notebook from the files above |
+| `run_on_gpu.sh` | Runs the three memory arms (none, prompt, lora) on one GPU machine and serves the logs over HTTP |
 | `notebooks/lora-online-poker.ipynb` | Kaggle run of this system on the poker quick test |
 | `notebooks/icl-baseline-poker.ipynb` | Kaggle run of the benchmark's prompt-memory system with the same model through vLLM |
 

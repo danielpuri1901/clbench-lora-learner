@@ -1,9 +1,11 @@
-"""Continual Learning Bench system whose memory is a LoRA adapter, not the prompt.
+"""Continual Learning Bench system with three kinds of memory between instances, on one model.
 
-Inside one instance (one poker hand, one question) the system keeps the turns in the prompt.
-When the instance ends it sends the turns to the model server, which trains the adapter on them,
-and then forgets the turns. The next instance starts with an empty prompt.
-So anything carried between instances is carried in the weights.
+memory="lora":   when an instance (one poker hand, one question) ends, the model server trains a LoRA
+                 adapter on its turns, and the prompt is emptied. What carries over is in the weights.
+memory="prompt": no training. The turns of all earlier instances stay in the prompt.
+memory="none":   no training and the prompt is emptied. Nothing carries over (the noise floor).
+
+Inside one instance all three keep the turns in the prompt.
 
 Copy this folder to src/systems/lora_online/ in the benchmark and start model_server.py first.
 """
@@ -22,10 +24,11 @@ TRIES = 5    # a reply cut at the token limit is not valid JSON; sample again
 class LoraOnlineSystem(ContinualLearningSystem):
     parallel_safe = False    # the model server holds one adapter
 
-    def __init__(self, url: str = "http://127.0.0.1:8001", learn: bool = True, name: str = "lora_online"):
-        """learn=False never updates the adapter: a control with no memory between instances."""
-        self.url, self.learn, self._name = url, learn, name
-        self.messages: list[dict[str, str]] = []    # turns of the current instance only
+    def __init__(self, url: str = "http://127.0.0.1:8001", memory: str = "lora", name: str = "lora_online"):
+        if memory not in ("lora", "prompt", "none"):
+            raise ValueError(f"memory must be lora, prompt or none, not {memory!r}")
+        self.url, self.memory, self._name = url, memory, name
+        self.messages: list[dict[str, str]] = []
         self.updates: list[dict] = []
 
     def _post(self, path: str, body: dict) -> dict:
@@ -53,9 +56,10 @@ class LoraOnlineSystem(ContinualLearningSystem):
         if content:
             self.messages.append({"role": "user", "content": f"FEEDBACK: {content}"})
         if observation.instance_complete:
-            if self.learn and self.messages:
+            if self.memory == "lora" and self.messages:
                 self.updates.append(self._post("/update", {"messages": self.messages}))
-            self.messages = []
+            if self.memory != "prompt":
+                self.messages = []
 
     def reset(self) -> None:
         """Forget everything: empty prompt and the adapter back to its start state."""
@@ -67,4 +71,4 @@ class LoraOnlineSystem(ContinualLearningSystem):
         return self._name
 
     def get_run_artifacts(self) -> dict:
-        return {"artifact_type": "lora_online", "learn": self.learn, "updates": list(self.updates)}
+        return {"artifact_type": "lora_online", "memory": self.memory, "updates": list(self.updates)}

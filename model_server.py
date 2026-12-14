@@ -20,6 +20,9 @@ if not FAKE:
     import torch
     from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+    import transformers, transformers.tokenization_utils as _tu
+    if not hasattr(_tu, "PreTrainedTokenizerBase"):    # lm-format-enforcer imports it from its place before transformers 5
+        _tu.PreTrainedTokenizerBase = transformers.PreTrainedTokenizerBase
     from lmformatenforcer import JsonSchemaParser
     from lmformatenforcer.integrations.transformers import (
         build_token_enforcer_tokenizer_data, build_transformers_prefix_allowed_tokens_fn)

@@ -21,7 +21,10 @@ healthy() { python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8
 say "start as $(id -un 2> /dev/null || id -u), hands=$HANDS runs=$RUNS"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader >> $OUT/STATUS 2>&1
 say "install"
-pip install -q --user peft bitsandbytes accelerate lm-format-enforcer uv > $OUT/install.log 2>&1 || fail "pip install"
+# The image marks its Python as externally managed (PEP 668). This container is thrown away after the run,
+# so installing next to the image's own torch is fine.
+python -m pip install -q --user --break-system-packages peft bitsandbytes accelerate lm-format-enforcer uv \
+  > $OUT/install.log 2>&1 || fail "pip install"
 
 say "start model server"
 PROMPT_TOKENS=${PROMPT_TOKENS:-40000} python $HERE/model_server.py 8001 > $OUT/model_server.log 2>&1 &

@@ -2,6 +2,13 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-15] build | Phase 2 code committed; a prior poker attempt added to the novelty report
+What: `model_server.py` (menu scores, three update rules, replay, teacher pass, start-up self-test), `lora_online/system.py` (eight arms, frozen mode), `run_stage.py` with `job.json` (stages, workers, slim traces, raw archive), `fetch_results.py`, `test_system.py`. The novelty report now lists `sr-networks/clbench-verifiers`: GRPO on Qwen3.5-2B before the run, for notepad use on the poker task, gain not separable from zero (their README: -0.28, 95% interval -0.82 to +0.27).
+Result: `python3 test_system.py` passes and was seen failing on two planted faults. `referee.py` is unchanged (same SHA-256). Nothing has run on a GPU or inside the benchmark.
+Why: phase 2, preparation of stages 0 and 1.
+Cost: 0 EUR.
+Next: the main session starts `memory-arms`; stage `controls+gate`.
+
 ## [2026-12-15] infra | Phase 2 approved; code for stages 0 and 1 in progress
 - What: Daniel approved the design ("Yes, start it", typed to the main session). The phase 2 agent is writing the menu player, the update rules and the job runner (`lora_online/system.py`, `model_server.py`, `run_on_gpu.sh`, `run_stage.py`, `fetch_results.py`, `job.json`). These files are not committed yet and the main session has not reviewed them. Also fixed this file's header: the backfill entry below had been inserted inside the header sentence.
 - Why: the agent holds every paid Azure action, because the approval reached it as a relayed message. The main session does the portal clicks (credit check, Start, Stop, second app) when the agent asks.

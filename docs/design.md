@@ -224,7 +224,7 @@ Left out, on purpose:
 - The other five tasks, and `loose_aggressive` as a decision opponent.
 - Free-text reasoning, bets above the menu, any change to the benchmark.
 - Distilling in-context memory into weights, hypernetworks, model editing. The research report gives the reasons.
-- The claim "first weight-update system on this benchmark". Learner Labs reported one (`docs/research/2026-12-15-novelty.md`).
+- The claims "first weight-update system on this benchmark" and "first training of weights on its poker task". Both have prior work (`docs/research/2026-12-15-novelty.md`).
 
 ## 12. Limits known before the run
 

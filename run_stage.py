@@ -1,0 +1,337 @@
+"""Run one stage of docs/design.md inside a container and serve the results over HTTP.
+
+    python run_stage.py             reads job.json next to this file and runs its stage
+    python run_stage.py --dry-run   prints the sessions per worker; needs no GPU and no benchmark
+
+Made for a container started from a public PyTorch image: no root, no git, no curl, only python.
+Results: http://<host>:8080/  (STATUS, logs/, then slim/ with the traces the referee reads, raw_traces.tar.gz, and DONE or FAILED).
+A stop of the container destroys everything here. Copy the results first (fetch_results.py).
+"""
+import io, json, os, re, shutil, subprocess, sys, tarfile, threading, time, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+JOB = json.loads((HERE / "job.json").read_text())
+BENCH = "5f8c50eb1e84b2eda2ef4faff757dfc812a0ea26"          # benchmark commit, fixed in docs/design.md
+OPPONENTS = ("calling_station", "fit_or_fold")
+HANDS, EVAL_HANDS, EVAL_SEED_SHIFT = 200, 100, 1000
+TEST_SEEDS = range(2000, 2000 + int(JOB.get("seeds", 20)))
+DEV_SEEDS = range(1000, 1005)
+TIMING_SEED, EXPLORE_SEEDS = 999, range(4000, 4005)        # outside every registered seed set
+FIXED, LEARNERS = ("cc", "minraise", "betonce"), ("sd", "pg", "naive")
+DEV_CONFIGS = {"sd": ["lr1.5e-4_m0", "lr1.5e-4_m8", "lr5e-5_m8"], "pg": ["lr1e-5_m8", "lr5e-5_m8"]}
+KIND = {"naive": "all"}                                    # which LoRA shape an arm needs; every other arm takes "down_proj"
+HOME, OUT = Path("/tmp/home"), Path("/tmp/results")
+CLB = Path(f"/tmp/continual-learning-bench-{BENCH}")
+APP = os.environ.get("CONTAINER_APP_NAME", "memory-arms")   # set by Azure Container Apps
+TIMES, FAILED, LOCK = [], [], threading.Lock()
+
+
+def session(arm, opponent, seed, config="", mode="online", trained_on=None, train_seed=None):
+    return {"arm": arm, "opponent": opponent, "seed": seed, "config": config, "mode": mode, "trained_on": trained_on,
+            "train_seed": train_seed, "hands": HANDS if mode == "online" else EVAL_HANDS}
+
+
+def with_swap(arm, opponent, seed, config):
+    """A training session, then the same adapter frozen against both opponents (the swap test). One server runs all three."""
+    return [session(arm, opponent, seed, config)] + [
+        session(arm, played, seed + EVAL_SEED_SHIFT, config, "frozen", opponent, seed) for played in OPPONENTS]
+
+
+def plan(stage, opponents):
+    """(cpu sessions, chains). A chain is a list of sessions that one model server runs in order."""
+    cpu, chains = [], []
+    for part in stage.split("+"):
+        if part == "controls":
+            cpu += [session(arm, opp, seed) for arm in FIXED for opp in opponents for seed in TEST_SEEDS]
+        elif part == "gate":
+            chains += [[session(arm, opp, seed)] for arm in ("none", "oracle") for opp in opponents for seed in TEST_SEEDS]
+            chains += [[session("sd", opponents[0], TIMING_SEED, DEV_CONFIGS["sd"][1])]]      # times one learner session
+        elif part == "dev":
+            chains += [[session(arm, opp, seed, config)] for arm, configs in DEV_CONFIGS.items() for config in configs
+                       for opp in opponents for seed in DEV_SEEDS]
+        elif part == "test":
+            for arm in JOB.get("arms", LEARNERS):
+                config = JOB["configs"].get(arm, "")
+                if arm in DEV_CONFIGS and config not in DEV_CONFIGS[arm]:
+                    raise SystemExit(f"job.json: set configs.{arm} to the choice of 'referee.py --dev', one of {DEV_CONFIGS[arm]}")
+                chains += [with_swap(arm, opp, seed, config) for opp in opponents for seed in TEST_SEEDS]
+        elif part == "explore":
+            chains += [[session(arm, "loose_aggressive", seed, JOB["configs"].get(arm, ""))] for arm in ("naive", "sd") for seed in EXPLORE_SEEDS]
+        else:
+            raise SystemExit(f"job.json: unknown stage part {part!r}")
+    return cpu, chains
+
+
+def assign(chains, workers):
+    """queues[i] = (LoRA shape, chains) for model server i. Arms that need the "all" shape share one server of their own."""
+    by_kind = {}
+    for chain in chains:
+        by_kind.setdefault(KIND.get(chain[0]["arm"], "down_proj"), []).append(chain)
+    queues = []
+    for kind, mine in sorted(by_kind.items()):
+        servers = 1 if kind == "all" and len(by_kind) == 2 else workers - (len(by_kind) - 1)
+        servers = max(1, min(servers, len(mine)))
+        queues += [(kind, mine[i::servers]) for i in range(servers)]
+    return queues
+
+
+def schedule_id(s):
+    return f"{s['opponent']}_{s['hands']}_s{s['seed']}"
+
+
+def name(s):
+    tail = f"-from-{s['trained_on']}-{s['train_seed']}" if s["mode"] == "frozen" else ""
+    return f"{s['arm']}-{s['mode']}-{schedule_id(s)}-{s['config'] or 'x'}{tail}"
+
+
+def params(s, port):
+    p = {k: s[k] for k in ("arm", "opponent", "seed", "config", "mode", "trained_on", "train_seed") if s[k] is not None}
+    knobs = re.match(r"lr([0-9.e-]+)_m(\d+)$", s["config"])   # "lr1.5e-4_m8": learning rate and replayed decisions per step
+    if knobs:
+        p.update(lr=float(knobs[1]), replay_m=int(knobs[2]))
+    return {**p, "url": f"http://127.0.0.1:{port}"}
+
+
+def say(*parts):
+    line = f"{time.strftime('%H:%M:%S', time.gmtime())} {' '.join(str(p) for p in parts)}"
+    with LOCK:
+        with open(OUT / "STATUS", "a") as f:
+            f.write(line + "\n")
+    print(line, flush=True)
+
+
+def fail(*parts):
+    say("FAILED:", *parts)
+    (OUT / "FAILED").touch()
+    while True:                                           # keep serving the logs until the app is stopped
+        time.sleep(3600)
+
+
+def sh(command, log, **kwargs):
+    with open(OUT / log, "a") as f:
+        return subprocess.run(command, stdout=f, stderr=subprocess.STDOUT, **kwargs).returncode
+
+
+def finished_since(s, started):
+    """True when a completed trace of this session was written after `started`, whatever the exit code said."""
+    for path in (CLB / "results/exploitable_poker/traces").glob("*/run_*.json"):
+        if path.stat().st_mtime >= started:
+            try:
+                trace = json.loads(path.read_text())
+            except ValueError:
+                continue
+            p = (trace.get("system") or {}).get("params") or {}
+            same = (trace.get("schedule"), p.get("arm"), p.get("mode", "online"), p.get("config", ""), p.get("trained_on")) == \
+                (schedule_id(s), s["arm"], s["mode"], s["config"], s["trained_on"])
+            if same and trace.get("status") == "completed" and len(trace.get("instance_outcomes") or []) == s["hands"]:
+                return True
+    return False
+
+
+def run_session(s, port=0):
+    """One benchmark run. Tried twice. Returns True when the benchmark finished it."""
+    clbench = CLB / ".venv/bin/clbench"
+    command = ([str(clbench)] if clbench.exists() else ["uv", "run", "clbench"]) + [
+        "run", "exploitable_poker", "--schedule", schedule_id(s), "--system", "lora_online",
+        "--system-params", json.dumps(params(s, port)), "--max-workers", "1", "--no-live-dashboard", "--no-live-server"]
+    for attempt in (1, 2):
+        started = time.time()
+        code = sh(command, f"logs/{name(s)}.log", cwd=CLB)
+        seconds = time.time() - started
+        if code != 0 and finished_since(s, started):      # the trace is complete: do not play the session twice
+            say(f"session {name(s)}: exit {code} after a complete trace, see its log")
+            code = 0
+        if code == 0:
+            with LOCK:
+                TIMES.append((s["arm"], s["mode"], s["hands"], seconds))
+            return True
+        say(f"session {name(s)} failed (attempt {attempt}, exit {code}, {seconds:.0f} s)")
+    with LOCK:
+        FAILED.append(name(s))
+    return False
+
+
+def run_queue(chains, port):
+    for chain in chains:
+        for s in chain:
+            if not run_session(s, port):
+                break                                     # a frozen session is worthless without its training session
+
+
+def gpu_line():
+    try:
+        return subprocess.run(["nvidia-smi", "--query-gpu=name,memory.used,memory.total,utilization.gpu", "--format=csv,noheader"],
+                              capture_output=True, text=True, timeout=20).stdout.strip() or "no GPU"
+    except (OSError, subprocess.TimeoutExpired):
+        return "no nvidia-smi"
+
+
+def healthy(port):
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3)
+        return True
+    except OSError:
+        return False
+
+
+def start_server(port, kind):
+    log = open(OUT / f"model_server_{port}.log", "a")
+    proc = subprocess.Popen([sys.executable, str(HERE / "model_server.py"), str(port), "--targets", kind, "--model", JOB["model"]],
+                            stdout=log, stderr=subprocess.STDOUT)
+    for _ in range(360):                                  # up to 30 minutes: the first start downloads the model
+        if healthy(port):
+            return proc
+        if proc.poll() is not None:
+            fail(f"model server {port} stopped, see model_server_{port}.log")
+        time.sleep(5)
+    fail(f"model server {port} did not start in 30 minutes")
+
+
+def referee(mode):
+    """A copy of the verdict for the STATUS page. The result that counts is the same script run on the copied traces."""
+    result = subprocess.run([sys.executable, str(HERE / "referee.py"), str(CLB / "results/exploitable_poker/traces")] + ([mode] if mode else []),
+                            capture_output=True, text=True)
+    say(f"referee {mode or 'verdict'} exit {result.returncode}\n" + result.stdout.rstrip())
+    return result.returncode
+
+
+def sweep():
+    """Move traces of runs that did not finish out of the served folder, so they are not copied as results."""
+    moved = 0
+    for path in (CLB / "results/exploitable_poker/traces").glob("*/run_*.json"):
+        try:
+            done = json.loads(path.read_text()).get("status") == "completed"
+        except ValueError:
+            done = False
+        if not done:
+            target = OUT / "failed_traces" / path.parent.name
+            target.parent.mkdir(exist_ok=True)
+            shutil.move(str(path.parent), str(target))
+            moved += 1
+    return moved
+
+
+def slim_trace(trace):
+    """The parts of a trace that the referee and the behaviour tables read: numbers and action names, no prompt and no reply text."""
+    keep = ("hand_num", "phase", "pot", "chips_to_call", "min_raise", "max_raise", "position", "legal_actions")
+    return {"status": trace.get("status"), "schedule": trace.get("schedule"), "system": {"params": (trace.get("system") or {}).get("params")},
+            "execution": {k: v for k, v in (trace.get("execution") or {}).items() if k != "usage"},
+            "system_artifacts": trace.get("system_artifacts"),
+            "instance_outcomes": [{"instance_id": o["instance_id"], "reward": o["reward"]} for o in trace.get("instance_outcomes") or []],
+            "interactions": [{"query": {"metadata": {k: (i["query"].get("metadata") or {}).get(k) for k in keep}},
+                              "response": {"action": {k: i["response"]["action"].get(k) for k in ("action", "amount", "thinking")}},
+                              "invalid": str(i["observation"].get("content", "")).startswith("Invalid")}
+                             for i in trace.get("interactions") or []]}
+
+
+def pack():
+    """Write slim/ (small, copied to the Mac, read by the referee) and one archive of the full traces (the raw evidence)."""
+    traces = CLB / "results/exploitable_poker/traces"
+    count = 0
+    for path in traces.glob("*/run_*.json"):
+        target = OUT / "slim" / path.parent.name / path.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(slim_trace(json.loads(path.read_text()))))
+        count += 1
+    with tarfile.open(OUT / "raw_traces.tar.gz", "w:gz") as archive:
+        archive.add(traces, arcname="traces")
+    return count, (OUT / "raw_traces.tar.gz").stat().st_size / 1e6
+
+
+def main():
+    opponents = JOB["apps"].get(APP, [])
+    cpu, chains = plan(JOB["stage"], opponents) if opponents else ([], [])
+    queues = assign(chains, int(JOB.get("workers", 4)))
+    if "--dry-run" in sys.argv:
+        print(f"app {APP}: stage {JOB['stage']}, opponents {opponents}, {len(cpu)} cpu sessions, {len(chains)} chains, "
+              f"{sum(len(c) for c in chains)} model sessions")
+        for i, (kind, mine) in enumerate(queues):
+            arms = sorted({s["arm"] for c in mine for s in c})
+            print(f"  server {8001 + i} ({kind}): {len(mine)} chains, {sum(len(c) for c in mine)} sessions, arms {arms}")
+        return
+
+    for folder in (HOME, OUT / "logs"):
+        folder.mkdir(parents=True, exist_ok=True)
+    os.environ.update(HOME=str(HOME), PATH=f"{HOME}/.local/bin:{os.environ['PATH']}", PYTHONUNBUFFERED="1")
+    subprocess.Popen([sys.executable, "-m", "http.server", "8080", "--directory", str(OUT)],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    say(f"start app={APP} stage={JOB['stage']} opponents={opponents} model={JOB['model']} seeds={len(TEST_SEEDS)} "
+        f"cpu_sessions={len(cpu)} chains={len(chains)}")
+    say("gpu:", gpu_line())
+    if not opponents:
+        say(f"job.json gives this app no work. Known apps: {sorted(JOB['apps'])}")
+        (OUT / "DONE").touch()
+        return
+
+    say("install")
+    # The image marks its Python as externally managed (PEP 668). The container is thrown away after the run.
+    if sh([sys.executable, "-m", "pip", "install", "-q", "--user", "--break-system-packages", "peft", "accelerate", "uv"], "install.log"):
+        fail("pip install, see install.log")
+    servers = []
+    if queues:                                            # the first server downloads the model while the benchmark installs
+        first = threading.Thread(target=lambda: servers.append(start_server(8001, queues[0][0])))
+        first.start()
+    say(f"fetch benchmark {BENCH}")
+    url = f"https://github.com/pgasawa/continual-learning-bench/archive/{BENCH}.tar.gz"
+    tarfile.open(fileobj=io.BytesIO(urllib.request.urlopen(url, timeout=120).read())).extractall("/tmp")
+    if sh(["uv", "sync", "-q", "--python", "3.13", "--extra", "poker"], "install.log", cwd=CLB):
+        fail("uv sync, see install.log")
+    shutil.copytree(HERE / "lora_online", CLB / "src/systems/lora_online", dirs_exist_ok=True)
+    (CLB / "results").mkdir(exist_ok=True)
+    if not (OUT / "clb_results").exists():
+        (OUT / "clb_results").symlink_to(CLB / "results")   # the traces are served while the sessions run
+    for s in cpu + [s for chain in chains for s in chain]:
+        (CLB / f"src/tasks/exploitable_poker/schedules/{schedule_id(s)}.json").write_text(json.dumps({
+            "id": schedule_id(s), "display_name": f"{s['opponent']} ({s['hands']} hands, seed {s['seed']})",
+            "description": "Single-stage schedule against one opponent.", "tags": ["single_variant"],
+            "run_defaults": {"runs": 1, "max_workers": 1, "mode": "permute"},
+            "stages": [{"variant": s["opponent"], "label": s["opponent"], "notify_change": False,
+                        "schedule": {"num_instances": s["hands"], "seed": s["seed"]}}]}, indent=2))
+
+    if cpu:
+        say(f"controls: {len(cpu)} sessions without a model")
+        if not run_session(cpu[0]):                       # one session first: a broken harness must fail in seconds, not after 120 tries
+            fail(f"the first session failed twice, see logs/{name(cpu[0])}.log. Nothing else was run.")
+        with ThreadPoolExecutor(int(JOB.get("cpu_workers", 8))) as pool:
+            list(pool.map(run_session, cpu[1:]))
+        say(f"controls done, {len(FAILED)} failed")
+        if set(opponents) == set(OPPONENTS) and referee("--controls") != 0:
+            fail("the fixed policies did not pass 'referee.py --controls'. The harness is wrong. No model session was run.")
+
+    if queues:
+        first.join()
+        say("gpu after the first model server:", gpu_line())
+        servers += [start_server(8001 + i, kind) for i, (kind, _) in enumerate(queues) if i > 0]
+        say(f"{len(queues)} model servers ready, gpu:", gpu_line())
+        workers = [threading.Thread(target=run_queue, args=(mine, 8001 + i)) for i, (_, mine) in enumerate(queues)]
+        for w in workers:
+            w.start()
+        ticks = 0
+        while any(w.is_alive() for w in workers):
+            time.sleep(20)
+            ticks += 1
+            if ticks % 15 == 0:
+                say(f"progress: {len(TIMES)} sessions done, {len(FAILED)} failed, gpu:", gpu_line())
+        for proc in servers:
+            proc.terminate()
+
+    say(f"swept {sweep()} unfinished traces")
+    for arm, mode, hands in sorted({t[:3] for t in TIMES}):
+        took = [t[3] for t in TIMES if t[:3] == (arm, mode, hands)]
+        say(f"time {arm} {mode}: {len(took)} sessions, mean {sum(took) / len(took):.0f} s, {sum(took) / len(took) / hands:.2f} s per hand")
+    if set(opponents) == set(OPPONENTS):
+        for part in JOB["stage"].split("+"):
+            if part in ("gate", "dev", "test"):
+                referee({"gate": "--gate", "dev": "--dev", "test": ""}[part])
+    say("packed %d slim traces, raw archive %.1f MB" % pack())
+    say(f"all sessions finished: {len(TIMES)} done, {len(FAILED)} failed {FAILED[:20]}")
+    (OUT / ("FAILED" if FAILED else "DONE")).touch()
+
+
+if __name__ == "__main__":
+    main()
+    if "--dry-run" not in sys.argv:
+        while True:                                       # keep serving the results until the app is stopped
+            time.sleep(3600)

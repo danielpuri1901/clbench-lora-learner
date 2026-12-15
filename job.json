@@ -1,0 +1,10 @@
+{
+  "stage": "controls+gate",
+  "model": "Qwen/Qwen3-4B-Instruct-2507",
+  "seeds": 20,
+  "workers": 4,
+  "cpu_workers": 8,
+  "apps": {"memory-arms": ["calling_station", "fit_or_fold"]},
+  "arms": ["sd", "pg", "naive"],
+  "configs": {"sd": "", "pg": "", "naive": "first-attempt"}
+}

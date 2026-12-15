@@ -54,6 +54,37 @@ What this does not show:
 - A gain by the benchmark's own metric. Gain compares each arm with its own 30-hand baseline, and that baseline alone moves by tens of big blinds
   (-45.5 against -0.5 for the same procedure). Per-arm gains were -23.7 (none, true value 0), -102.2 (prompt), -0.5 (LoRA).
 
+### Second opponent: fit-or-fold (Azure A100, 2026-12-15)
+
+This run tests whether LoRA memory adapts to the opponent or only changes the model in one fixed way.
+Same setup, 30 hands, 3 runs per arm, opponent `fit_or_fold`.
+The benchmark's best possible result against this opponent is +45 big blinds per 30 hands.
+
+| Memory between hands | Run totals | Mean | Spread per hand | Actions |
+|---|---|---|---|---|
+| none | -49.5, -53.5, -57.5 | -54 | 6 to 7 | raise 68 to 73%, check 1 to 4% |
+| LoRA | -3.0, +10.5, +3.5 | +4 | 1 to 2 | check 69 to 72%, raise 5 to 9% |
+
+The two no-memory baselines gave -41.0 and -57.5.
+The benchmark's gain for the LoRA arm is +61.2, and for the none arm -12.5 (true value 0).
+
+Raises per hand in the LoRA runs:
+
+| Run | Hands 1 to 8 (raises / actions) | Hands 9 to 30 |
+|---|---|---|
+| 1 | 1/2, 3/4, 0/4, 0/4, 0/4, 0/4, 0/4, 3/7 | 0 of 52 |
+| 2 | 1/3, 1/2, 1/3, 2/4, 1/2, 0/4, 1/5, 1/5 | 0 of 55 |
+| 3 | 1/2, 1/2, 1/4, 1/3, 0/4, 0/4, 0/4, 0/4 | 1 of 60 |
+
+Verdict: LoRA memory does not adapt to the opponent.
+It stops raising after 2 to 8 updates and never starts again, against both opponents.
+The same passive play appears whoever the opponent is, so it is a collapse to one behaviour (mode collapse), not a learned answer.
+The result is still better than no memory, because the base model loses about 50 big blinds per 30 hands with its raises and passive play loses almost nothing.
+It stays far below the +45 that a player who learned this opponent would reach.
+
+The large positive gain is real money saved, but it comes from "stop doing the losing thing", not from "learn the opponent".
+A fair next baseline is a fixed rule that always checks or calls: if it scores the same as LoRA memory, the memory adds nothing.
+
 ### Earlier runs (Kaggle T4, 2026-12-14)
 
 | System | Schedule | Mean gain per hand | Note |

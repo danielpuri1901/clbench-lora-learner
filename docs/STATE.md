@@ -13,11 +13,17 @@ Big blinds per 30 hands, 3 runs per arm, Azure A100:
 - LoRA runs stop raising after 2 to 8 updates against both opponents. Verdict: one fixed behaviour, not learning.
 The benchmark's gain metric leans on one 30-hand baseline per arm; the same no-memory procedure gave -45.5, -0.5, -12.5, -41.0 and -57.5.
 
+## Why it failed (docs/process-review.md, 2026-12-15)
+- The update predicts the environment's text. It has no reward term and no anchor. The LoRA arm became the fixed policy "always check or call".
+- All runs replay the same 30 deals of seed 42. "3 runs" is one sample. No interval was reported.
+- The no-memory loss against the calling station is card luck on those deals. Against fit or fold the model never gives up a bluff.
+- "+45 is the best possible" is wrong. It is a fixed reference for the regret curve.
+
 ## In progress
-Phase 1: process review, failure analysis, research, design. Started 2026-12-15.
+Phase 1, started 2026-12-15 11:42 CET. Done: process review. Open: research, design, referee.
 
 ## Next
-1. `docs/process-review.md`, `docs/research/`, `docs/design.md`, `referee.py`.
+1. `docs/research/`, `docs/design.md`, `referee.py`.
 2. The 200-word message for Daniel. Wait for his OK.
 3. Phase 2: GPU runs, referee, `WRITEUP.md`.
 
@@ -31,5 +37,5 @@ App `memory-arms` is stopped. It fetches this repository's main branch as a tarb
 App `gpu-quota-check` is a hello-world with no GPU.
 
 ## Known broken
-- LoRA arm made 84 updates in the fit-or-fold run where 120 were expected. Cause not checked.
 - The benchmark aborts a whole run when one model call fails.
+- The README still holds the first attempt's verdicts. `docs/process-review.md` lists the ones that do not hold.

@@ -12,7 +12,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-JOB = json.loads((HERE / "job.json").read_text())
+# A rehearsal (test_system.py --rehearse) points these at temporary folders with a stand-in benchmark and uses a fake model server.
+REHEARSAL = "STAGE_CLB" in os.environ
+JOB = json.loads(Path(os.environ.get("STAGE_JOB", HERE / "job.json")).read_text())
 BENCH = "5f8c50eb1e84b2eda2ef4faff757dfc812a0ea26"          # benchmark commit, fixed in docs/design.md
 OPPONENTS = ("calling_station", "fit_or_fold")
 HANDS, EVAL_HANDS, EVAL_SEED_SHIFT = 200, 100, 1000
@@ -22,8 +24,8 @@ TIMING_SEED, EXPLORE_SEEDS = 999, range(4000, 4005)        # outside every regis
 FIXED, LEARNERS = ("cc", "minraise", "betonce"), ("sd", "pg", "naive")
 DEV_CONFIGS = {"sd": ["lr1.5e-4_m0", "lr1.5e-4_m8", "lr5e-5_m8"], "pg": ["lr1e-5_m8", "lr5e-5_m8"]}
 KIND = {"naive": "all"}                                    # which LoRA shape an arm needs; every other arm takes "down_proj"
-HOME, OUT = Path("/tmp/home"), Path("/tmp/results")
-CLB = Path(f"/tmp/continual-learning-bench-{BENCH}")
+HOME, OUT = Path(os.environ.get("STAGE_HOME", "/tmp/home")), Path(os.environ.get("STAGE_OUT", "/tmp/results"))
+CLB = Path(os.environ.get("STAGE_CLB", f"/tmp/continual-learning-bench-{BENCH}"))
 APP = os.environ.get("CONTAINER_APP_NAME", "memory-arms")   # set by Azure Container Apps
 TIMES, FAILED, LOCK = [], [], threading.Lock()
 
@@ -105,8 +107,9 @@ def say(*parts):
 def fail(*parts):
     say("FAILED:", *parts)
     (OUT / "FAILED").touch()
-    while True:                                           # keep serving the logs until the app is stopped
+    while not REHEARSAL:                                  # keep serving the logs until the app is stopped
         time.sleep(3600)
+    os._exit(1)
 
 
 def sh(command, log, **kwargs):
@@ -178,8 +181,8 @@ def healthy(port):
 
 def start_server(port, kind):
     log = open(OUT / f"model_server_{port}.log", "a")
-    proc = subprocess.Popen([sys.executable, str(HERE / "model_server.py"), str(port), "--targets", kind, "--model", JOB["model"]],
-                            stdout=log, stderr=subprocess.STDOUT)
+    proc = subprocess.Popen([sys.executable, str(HERE / "model_server.py"), str(port), "--targets", kind, "--model", JOB["model"]]
+                            + (["--fake"] if REHEARSAL else []), stdout=log, stderr=subprocess.STDOUT)
     for _ in range(360):                                  # up to 30 minutes: the first start downloads the model
         if healthy(port):
             return proc
@@ -255,8 +258,9 @@ def main():
     for folder in (HOME, OUT / "logs"):
         folder.mkdir(parents=True, exist_ok=True)
     os.environ.update(HOME=str(HOME), PATH=f"{HOME}/.local/bin:{os.environ['PATH']}", PYTHONUNBUFFERED="1")
-    subprocess.Popen([sys.executable, "-m", "http.server", "8080", "--directory", str(OUT)],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if not REHEARSAL:
+        subprocess.Popen([sys.executable, "-m", "http.server", "8080", "--directory", str(OUT)],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     say(f"start app={APP} stage={JOB['stage']} opponents={opponents} model={JOB['model']} seeds={len(TEST_SEEDS)} "
         f"cpu_sessions={len(cpu)} chains={len(chains)}")
     say("gpu:", gpu_line())
@@ -267,17 +271,19 @@ def main():
 
     say("install")
     # The image marks its Python as externally managed (PEP 668). The container is thrown away after the run.
-    if sh([sys.executable, "-m", "pip", "install", "-q", "--user", "--break-system-packages", "peft", "accelerate", "uv"], "install.log"):
+    if not REHEARSAL and sh([sys.executable, "-m", "pip", "install", "-q", "--user", "--break-system-packages", "peft", "accelerate", "uv"],
+                            "install.log"):
         fail("pip install, see install.log")
     servers = []
     if queues:                                            # the first server downloads the model while the benchmark installs
         first = threading.Thread(target=lambda: servers.append(start_server(8001, queues[0][0])))
         first.start()
-    say(f"fetch benchmark {BENCH}")
-    url = f"https://github.com/pgasawa/continual-learning-bench/archive/{BENCH}.tar.gz"
-    tarfile.open(fileobj=io.BytesIO(urllib.request.urlopen(url, timeout=120).read())).extractall("/tmp")
-    if sh(["uv", "sync", "-q", "--python", "3.13", "--extra", "poker"], "install.log", cwd=CLB):
-        fail("uv sync, see install.log")
+    if not REHEARSAL:
+        say(f"fetch benchmark {BENCH}")
+        url = f"https://github.com/pgasawa/continual-learning-bench/archive/{BENCH}.tar.gz"
+        tarfile.open(fileobj=io.BytesIO(urllib.request.urlopen(url, timeout=120).read())).extractall("/tmp")
+        if sh(["uv", "sync", "-q", "--python", "3.13", "--extra", "poker"], "install.log", cwd=CLB):
+            fail("uv sync, see install.log")
     shutil.copytree(HERE / "lora_online", CLB / "src/systems/lora_online", dirs_exist_ok=True)
     (CLB / "results").mkdir(exist_ok=True)
     if not (OUT / "clb_results").exists():
@@ -303,7 +309,8 @@ def main():
     if queues:
         first.join()
         say("gpu after the first model server:", gpu_line())
-        servers += [start_server(8001 + i, kind) for i, (kind, _) in enumerate(queues) if i > 0]
+        with ThreadPoolExecutor(len(queues)) as pool:     # the model files are on disk now: the other servers load side by side
+            servers += list(pool.map(lambda q: start_server(8001 + q[0], q[1][0]), list(enumerate(queues))[1:]))
         say(f"{len(queues)} model servers ready, gpu:", gpu_line())
         workers = [threading.Thread(target=run_queue, args=(mine, 8001 + i)) for i, (_, mine) in enumerate(queues)]
         for w in workers:
@@ -332,6 +339,5 @@ def main():
 
 if __name__ == "__main__":
     main()
-    if "--dry-run" not in sys.argv:
-        while True:                                       # keep serving the results until the app is stopped
-            time.sleep(3600)
+    while "--dry-run" not in sys.argv and not REHEARSAL:  # keep serving the results until the app is stopped
+        time.sleep(3600)

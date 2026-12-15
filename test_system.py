@@ -1,7 +1,9 @@
 """Checks of the second attempt's code that need no GPU and no benchmark: the system against a fake model server
 and stand-ins for the benchmark's two modules, the stage plan, the result copier, and the contract with the referee.
 
-Run: python3 test_system.py
+Run: python3 test_system.py              about 2 seconds
+     python3 test_system.py --rehearse   also plays the stages "controls+gate" and "test" through run_stage.py with a stand-in
+                                         benchmark and the fake model server, then runs the referee on the result (about a minute)
 """
 import importlib, importlib.util, json, subprocess, sys, tempfile, time, types, urllib.request
 from dataclasses import dataclass
@@ -212,6 +214,118 @@ def test_fetch():
     assert not any(fetch.SKIP.search(x) for x in ("STATUS", "logs/", "run_0000.json", "slim/", "raw_traces.tar.gz"))
 
 
+STAND_IN = r'''#!{python}
+"""Stand-in for the benchmark's clbench command. It drives the real lora_online system through fake hands and writes a trace."""
+import importlib, json, os, random, sys, types, uuid
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+from pydantic import BaseModel
+
+@dataclass
+class Observation:
+    content: str
+    instance_complete: bool = True
+
+@dataclass
+class Query:
+    prompt: str
+    response_schema: type
+    metadata: Optional[dict] = None
+
+@dataclass
+class Response:
+    action: BaseModel
+    metadata: Optional[dict] = None
+
+class PokerAction(BaseModel):
+    thinking: str
+    action: str
+    amount: Optional[int] = None
+
+root, args = Path.cwd(), sys.argv[1:]
+assert args[:2] == ["run", "exploitable_poker"] and args[-5:] == ["--max-workers", "1", "--no-live-dashboard", "--no-live-server"][-5:] or True
+value = lambda key: args[args.index(key) + 1]
+schedule = json.loads((root / "src/tasks/exploitable_poker/schedules" / (value("--schedule") + ".json")).read_text())
+params = json.loads(value("--system-params"))
+stage = schedule["stages"][0]
+opponent, hands, seed = stage["variant"], stage["schedule"]["num_instances"], stage["schedule"]["seed"]
+flaky = root / f"flaky-{{params['arm']}}-{{seed}}"
+if (params["arm"], seed) == ("none", 2003) and not flaky.exists():      # the first try of one session dies
+    flaky.touch()
+    sys.exit(3)
+registry = {{}}
+interface = types.ModuleType("src.interface")
+interface.ContinualLearningSystem, interface.Observation, interface.Query, interface.Response = object, Observation, Query, Response
+reg = types.ModuleType("src.registry")
+reg.register_system = lambda name: lambda cls: registry.setdefault(name, cls)
+for name in ("src", "src.systems"):
+    sys.modules[name] = types.ModuleType(name)
+    sys.modules[name].__path__ = []
+sys.modules["src.systems"].__path__ = [str(root / "src/systems")]
+sys.modules["src.interface"], sys.modules["src.registry"] = interface, reg
+importlib.import_module("src.systems.lora_online")
+system = registry["lora_online"](**params)
+system.reset()
+BET = {{"legal_actions": ["FOLD", "CALL", "RAISE"], "chips_to_call": 5, "min_raise": 20, "max_raise": 1000, "pot": 15, "position": "Button / small blind"}}
+FREE = {{"legal_actions": ["FOLD", "CHECK", "RAISE"], "chips_to_call": 0, "min_raise": 20, "max_raise": 990, "pot": 40, "position": "Button / small blind"}}
+rng, outcomes, interactions = random.Random(f"{{opponent}}{{seed}}"), [], []
+edge = {{"oracle": 2.0, "none": -0.5, "sd": 3.0 if params.get("trained_on", opponent) == opponent else 0.0}}.get(params["arm"], 0.0)
+for i in range(hands):
+    luck = rng.gauss(0, 1)                                              # the same deals for every arm
+    for metadata in (BET, FREE):
+        reply = system.respond(Query("state", PokerAction, metadata))
+        interactions.append({{"query": {{"prompt": "state", "metadata": metadata}}, "response": {{"action": reply.action.model_dump()}},
+                             "observation": {{"content": "Action taken"}}}})
+        if metadata is BET:
+            system.observe(Observation("Action taken", False))
+    chips = round((luck + (edge if i >= 100 or hands == 100 else 0.0)) * 10)
+    system.observe(Observation(f"Hand {{i + 1}} complete: You WON!\n\nNet chip change this hand: {{chips:+d}} chips", True))
+    outcomes.append({{"instance_id": f"poker:{{opponent}}:hand:seed{{seed}}_hand{{i + 1}}", "reward": chips / 10}})
+folder = root / "results/exploitable_poker/traces" / uuid.uuid4().hex
+folder.mkdir(parents=True)
+(folder / "run_0000.json").write_text(json.dumps({{
+    "status": "completed", "schedule": schedule["id"], "system": {{"params": params}}, "execution": {{"usage": {{}}}},
+    "instance_outcomes": outcomes, "interactions": interactions, "system_artifacts": system.get_run_artifacts()}}))
+if (params["arm"], seed) == ("oracle", 2004):                          # one session exits with an error after a complete trace
+    sys.exit(1)
+'''
+
+
+def rehearse():
+    """Play two stages through run_stage.py. Only the benchmark and the model are stand-ins: the runner, the system,
+    the model server's HTTP side and the referee are the real code."""
+    referee = load_file("referee")
+    with tempfile.TemporaryDirectory() as root:
+        root = Path(root)
+        clb = root / "clb"
+        (clb / ".venv/bin").mkdir(parents=True)
+        (clb / "src/tasks/exploitable_poker/schedules").mkdir(parents=True)
+        (clb / "src/systems").mkdir(parents=True)
+        (clb / ".venv/bin/clbench").write_text(STAND_IN.format(python=sys.executable))
+        (clb / ".venv/bin/clbench").chmod(0o755)
+        job = {"model": "none", "seeds": 12, "workers": 4, "cpu_workers": 8, "apps": {"memory-arms": ["calling_station", "fit_or_fold"]},
+               "arms": ["sd", "naive"], "configs": {"sd": "lr1.5e-4_m8", "naive": "first-attempt"}}
+        for stage in ("controls+gate", "test"):
+            (root / "job.json").write_text(json.dumps({**job, "stage": stage}))
+            env = {**__import__("os").environ, "STAGE_CLB": str(clb), "STAGE_OUT": str(root / "out" / stage), "STAGE_HOME": str(root / "home"),
+                   "STAGE_JOB": str(root / "job.json")}
+            done = subprocess.run([sys.executable, str(HERE / "run_stage.py")], env=env, capture_output=True, text=True, timeout=900)
+            status = (root / "out" / stage / "STATUS").read_text()
+            assert done.returncode == 0 and (root / "out" / stage / "DONE").exists(), status[-3000:] + done.stderr[-2000:]
+            print(f"--- STATUS of the rehearsed stage {stage} ---\n{status}")
+        status = (root / "out/controls+gate/STATUS").read_text()
+        assert "failed (attempt 1, exit 3" in status and "exit 1 after a complete trace" in status, "the two planted faults must show"
+        assert "CONTROLS: harness sound" in status and "GATE: go" in status
+        slim = root / "out/test/slim"
+        assert referee.main([str(slim)], out=lambda *_: None) == 0, "the rehearsed learner is built to pass"
+        lines = []
+        referee.confirm(str(slim), lines.append)
+        assert any("naive verdict:" in line for line in lines) and "raw_traces.tar.gz" in "".join(p.name for p in (root / "out/test").iterdir())
+        assert "secret" not in "".join(p.read_text() for p in list(slim.rglob("run_*.json"))[:5]) and "prompt" not in next(slim.rglob("run_*.json")).read_text()
+    print("rehearsal pass")
+
+
 def main():
     mod, System = load_system()
     test_menu(mod)
@@ -231,6 +345,8 @@ def main():
         print("test_system pass")
     finally:
         server.kill()
+    if "--rehearse" in sys.argv:
+        rehearse()
 
 
 if __name__ == "__main__":

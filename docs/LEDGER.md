@@ -1,6 +1,12 @@
 # Ledger
 
-Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
+Append-only, newest first. Entry format: `## [2026-12-15] backfill | Three deals behind the fit-or-fold loss stated exactly (51c1977)
+What: a documentation commit by the phase 1 agent after its last ledger entry. It states which three deals carry the no-memory loss against fit-or-fold.
+Why: inferred from the commit title; the process review claims the whole loss is 3 deals replayed 3 times.
+Cost: 0 EUR.
+Next: none. Also on this date the main session re-derived the agent's key claims: `referee.py --self-check` exits 0 and its SHA-256 matches `docs/DECISIONS.md`; every trace in both result folders holds one and the same set of 30 deals (12 of 12 and 8 of 8 traces); arXiv 2610.05303, 2606.05559 and 2611.19700 exist with the stated content; benchmark pull request 32 exists and is open.
+
+## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
 ## [2026-12-15] design | Pre-registration and frozen referee
 What: `docs/design.md` fixes the hypothesis, arms, opponents, hands, seeds, the number and its threshold. `referee.py` computes the verdict from traces and has a self-check on fake data.

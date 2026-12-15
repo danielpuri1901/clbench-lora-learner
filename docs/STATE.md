@@ -7,7 +7,8 @@ Decide whether a small open model can learn across episodes on Continual Learnin
 
 ## Where we are (2026-12-15)
 Phase 1 is done. Daniel approved `docs/design.md` on 2026-12-15 ("Yes, start it", typed to the main session). Phase 2 is in progress.
-The phase 2 code is committed and passes its local checks. It has never run on a GPU or inside the benchmark.
+First start of stage `controls+gate` (12:32 UTC): the 120 fixed-policy sessions ran and `referee.py --controls` passed in the container; the model server stopped in its self-test, so no model session ran. Cost about 0.4 EUR. App stopped.
+The self-test now prints its numbers and the server picks bf16 or float32 by a fixed rule (`docs/DECISIONS.md`). The model side is still unproven on a GPU.
 The main session does every Azure portal action (credit check, Start, Stop, second app) when the agent asks. The agent never opens the portal.
 Next launch: app `memory-arms`, `job.json` stage `controls+gate`.
 
@@ -43,7 +44,7 @@ Resource group `rg-danielpuri1901-4976`, Sweden Central. Environment `managedEnv
 App `memory-arms` is stopped (as last reported by the main session). App `gpu-quota-check` is a hello-world with no GPU.
 
 ## Known broken or unverified
-- The phase 2 code is tested with a fake model server only. The real model server runs a self-test at start and stops if it fails.
+- The model server and the model arms are tested with a fake server only. The fixed-policy arms, the schedules and the skipped baseline work in the real benchmark.
 - `CONTAINER_APP_NAME` is assumed to be set by Azure. If it is not, the app takes the name `memory-arms`.
 - The plan B model id (`Qwen/Qwen3-14B`) is from memory. Confirm it at launch.
 - The speed numbers in the design are estimates. The gate stage measures them (one timed `sd` session, seed 999).

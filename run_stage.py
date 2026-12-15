@@ -179,15 +179,23 @@ def healthy(port):
         return False
 
 
-def start_server(port, kind):
+def server_notes(port, tail=0):
+    """The lines a model server prints about its precision and its self-test, and its last lines. Numbers and errors, no prompt."""
+    lines = (OUT / f"model_server_{port}.log").read_text(errors="replace").splitlines()
+    notes = [line[:3000] for line in lines if line.startswith(("probe", "selftest", "precision"))]
+    last = [line[:300] for line in lines if line.strip() and not line.startswith(("probe", "selftest", "precision", "Loading", "Fetching"))]
+    return "\n".join(notes + (last[-tail:] if tail else []))
+
+
+def start_server(port, kind, dtype="auto"):
     log = open(OUT / f"model_server_{port}.log", "a")
-    proc = subprocess.Popen([sys.executable, str(HERE / "model_server.py"), str(port), "--targets", kind, "--model", JOB["model"]]
-                            + (["--fake"] if REHEARSAL else []), stdout=log, stderr=subprocess.STDOUT)
+    proc = subprocess.Popen([sys.executable, str(HERE / "model_server.py"), str(port), "--targets", kind, "--model", JOB["model"],
+                             "--dtype", dtype] + (["--fake"] if REHEARSAL else []), stdout=log, stderr=subprocess.STDOUT)
     for _ in range(360):                                  # up to 30 minutes: the first start downloads the model
         if healthy(port):
             return proc
         if proc.poll() is not None:
-            fail(f"model server {port} stopped, see model_server_{port}.log")
+            fail(f"model server {port} stopped. From model_server_{port}.log:\n{server_notes(port, tail=12)}")
         time.sleep(5)
     fail(f"model server {port} did not start in 30 minutes")
 
@@ -308,9 +316,13 @@ def main():
 
     if queues:
         first.join()
+        dtype = json.load(urllib.request.urlopen("http://127.0.0.1:8001/health", timeout=10)).get("dtype", "bf16")
+        say(f"model server 8001 ready, precision {dtype}:\n{server_notes(8001)}")
         say("gpu after the first model server:", gpu_line())
+        if dtype == "float32":                            # twice the memory per server
+            queues = assign(chains, min(3, int(JOB.get("workers", 4))))
         with ThreadPoolExecutor(len(queues)) as pool:     # the model files are on disk now: the other servers load side by side
-            servers += list(pool.map(lambda q: start_server(8001 + q[0], q[1][0]), list(enumerate(queues))[1:]))
+            servers += list(pool.map(lambda q: start_server(8001 + q[0], q[1][0], dtype), list(enumerate(queues))[1:]))
         say(f"{len(queues)} model servers ready, gpu:", gpu_line())
         workers = [threading.Thread(target=run_queue, args=(mine, 8001 + i)) for i, (_, mine) in enumerate(queues)]
         for w in workers:

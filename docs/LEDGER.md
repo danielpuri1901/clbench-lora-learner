@@ -2,6 +2,14 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-15] run | First start of stage controls+gate: controls passed, model server stopped in its self-test
+What: app `memory-arms`, commit 864a8e7, started 12:32:37 UTC by the main session, stopped by it at about 12:37 after the copy to `results/phase2/stage01-failed-1/`.
+Result: install 27 s, benchmark sync, 120 of 120 fixed-policy sessions done. The container's `referee.py --controls` exit 0, "CONTROLS: harness sound": cc -0.01 and +0.17, minraise -0.07 and +0.45, betonce -0.03 and +0.47 (calling station, fit or fold). These agree with `results-tables/headroom.md`. The model server stopped at 12:34:24 with "AssertionError: an update does not move the policy". No model session ran.
+Why it stopped: the self-test asserted without printing numbers, trained toward a fixed letter, and compared two neighbouring steps. Which half failed is not known.
+Fix: the self-test now prints every number and trains toward the less likely letter over 40 steps; a precision probe compares bf16 with float32; a fixed rule picks the precision (see DECISIONS). A passing start runs the whole stage; a failing one prints the cause and stops.
+Cost: about 5 minutes of one A100, about 0.4 EUR. Credit banner unchanged at about 145.4 EUR (it lags).
+Next: main session starts `memory-arms` again with the fixed commit.
+
 ## [2026-12-15] run | Stage controls+gate started on memory-arms
 What: the main session started app `memory-arms` at 12:32:37 UTC with commit 864a8e7: 120 fixed-policy sessions, `referee.py --controls`, then 120 forward-only model sessions (`none`, `oracle`, `oracle_other`) and one timed `sd` session, then `referee.py --gate`.
 Credit before the start, read by the main session: 159.55 USD, about 145.4 EUR. Cost shown so far for memory-arms: 36.67 EUR, about 4.5 EUR per A100 hour.

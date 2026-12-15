@@ -2,6 +2,19 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-15] The model server picks its precision at start by a fixed rule (harness decision, before the gate data)
+The first paid start stopped in the model server's self-test with "an update does not move the policy" and no numbers.
+Two faults of the test itself are certain. It trained toward the letter C without checking which letter the base model already prefers, so a model that already prefers C fails it. It compared two neighbouring steps, so one noisy step fails it.
+One open question is real: the model runs in bf16, which rounds every value to about 3 digits. Small adapter steps and small differences between letters can be lost in that rounding.
+Rule, fixed before any model result exists:
+1. At start the server scores two made-up prompts with the bare model in bf16 and in exact float32 (log line "probe").
+2. It uses bf16 when the largest gap between the two is at most 0.05 nats and the adapter passes the self-test in bf16. Otherwise it uses float32 storage with TF32 products.
+3. The self-test trains 40 steps toward the letter the model likes less. It passes when the fresh adapter is a no-op, the adapter weights are float32, the first step has a gradient and moves the weights, the trained letter rises by more than 0.05, the mean loss of the last 5 steps is more than 0.02 below that of the first 5, the base model is unchanged, and a reset restores the start. It prints every number before it decides (log line "selftest").
+4. If the self-test fails in float32 too, the server stops and the stage does not run.
+5. All servers of a start use the precision the first one picked. With float32 at most 3 servers run on one GPU.
+Why 0.05: a policy over four letters with a gap of 0.05 nats differs by at most about 5% in any probability, which is small against the hindsight signal. This number is a judgment, not a measurement.
+This changes how scores are computed only if the rule picks float32. It does not touch the registration.
+
 ## [2026-12-15] Amendment 1 to the pre-registration: one fixed policy for both opponents (before any GPU measurement)
 **What was wrong.** The registered rule asked the learner to beat the best fixed policy against each opponent separately, and the gate asked the told model to be 1.1 big blinds per hand above it against each.
 `headroom.py` plays simple policies against a model of the two opponents with the registered menu (`results-tables/headroom.md`).

@@ -6,9 +6,11 @@ POST /reset   {"rule", "lr", "replay_m", "seed", "tag"}   adapter back to its st
 POST /expect  {"tag"}                                   409 unless the adapter in memory belongs to that training session
 GET  /health
 
-Run: python model_server.py PORT [--targets down_proj|all] [--model ID] [--fake]
+Run: python model_server.py PORT [--targets down_proj|all] [--model ID] [--dtype auto|bf16|float32] [--fake]
 The clbench system in lora_online/ is the only caller. --fake answers without a model, for tests on a machine with no GPU.
-The log holds one line per call with numbers only. It never holds a prompt.
+At start the server measures how far bf16 letter scores are from float32 ones (line "probe"), picks its precision by the rule in
+docs/DECISIONS.md, and tests that the adapter learns and resets (line "selftest", with every number). It stops when that test fails.
+The log holds one line per call with numbers only. It never holds a prompt of the benchmark.
 """
 import json, math, random, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,6 +31,16 @@ KL_TO_BASE = 0.1                                       # pg: weight of KL(base p
 TRAIN_TOKENS = 2000                                    # naive: only the last 2,000 tokens of a hand are trained on
 REVIEW = ("REVIEW. This hand is over. Result: {result}\nBelow is one decision from this hand. "
           "Pick the option that would have been best, knowing this result.")
+DTYPE = option("--dtype", "auto")                      # bf16, float32, or auto: bf16 unless the checks at start say it is too coarse
+MAX_GAP = 0.05                                         # auto: largest accepted gap, in nats, between bf16 and float32 letter scores
+BF16 = True                                            # the precision in use
+STORY = ("A poker decision. You hold the king of hearts and the nine of spades. The board shows a king, a seven and a two. "
+         "The pot is 40 chips and your opponent has checked to you.\n")
+MENU = "\nOptions:\nB. CHECK\nC. RAISE to 10\nD. RAISE to 30\nAnswer with one letter."
+PROBES = (  # made-up decisions in the form the system sends: one short, one as long as a late decision of a real hand
+    [{"role": "user", "content": STORY + MENU}],
+    [{"role": "user", "content": STORY * 8 + MENU}, {"role": "assistant", "content": "B"}, {"role": "user", "content": STORY * 4 + MENU},
+     {"role": "assistant", "content": "C"}, {"role": "user", "content": STORY * 2 + MENU}])
 LOCK = threading.Lock()                                # ponytail: one request at a time, one adapter per process
 S = {"tag": None}                                      # state of the current training session
 
@@ -44,32 +56,49 @@ if not FAKE:
 
     tok = AutoTokenizer.from_pretrained(MODEL)
     base = AutoModelForCausalLM.from_pretrained(MODEL, dtype=torch.bfloat16, device_map={"": 0})
-    model = get_peft_model(base, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.0, task_type="CAUSAL_LM", target_modules=TARGETS))
-    model.eval()                                       # no dropout anywhere; gradients still flow to the adapter
-    params = [p for p in model.parameters() if p.requires_grad]
-    START = [p.detach().clone() for p in params]       # LoRA starts as a no-op (B = 0)
+    base.eval()
+    body, head = getattr(base, base.base_model_prefix), base.get_output_embeddings().weight
+    model = None                                       # the LoRA wrapper around base, made by attach_adapter()
     LETTER = {}
     for k in "ABCD":
         ids = tok.encode(k, add_special_tokens=False)
         assert len(ids) == 1, f"letter {k} is not one token"
         LETTER[k] = ids[0]
-    lm = model.get_base_model()                        # the LoRA layers sit inside its modules
-    body, head = getattr(lm, lm.base_model_prefix), lm.get_output_embeddings().weight
+
+
+def attach_adapter():
+    """Put the LoRA layers into the model. They sit inside its modules, so `body` runs them."""
+    global model, params, START
+    model = get_peft_model(base, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.0, task_type="CAUSAL_LM", target_modules=TARGETS))
+    model.eval()                                       # no dropout anywhere; gradients still flow to the adapter
+    params = [p for p in model.parameters() if p.requires_grad]
+    START = [p.detach().clone() for p in params]       # LoRA starts as a no-op (B = 0)
+
+
+def use_float32():
+    global BF16
+    (model or base).float()
+    BF16 = False
+    torch.backends.cuda.matmul.allow_tf32 = True       # float32 storage and sums, TF32 products: close to the speed of bf16
+
+
+def render(messages):
+    text = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, enable_thinking=False)
+    return tok(text, return_tensors="pt", add_special_tokens=False).to("cuda")
 
 
 def letter_logp(messages, letters, adapter, grad=False):
     """Log probabilities of the offered letters as the next token. One forward pass, no generation."""
-    text = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, enable_thinking=False)
-    enc = tok(text, return_tensors="pt", add_special_tokens=False).to("cuda")
+    enc = render(messages)
 
     def forward():
         with torch.set_grad_enabled(grad):
-            with torch.autocast("cuda", dtype=torch.bfloat16):
+            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=BF16):
                 hidden = body(**enc).last_hidden_state[0, -1]
             # Only the rows of the offered letters, in float32: bf16 logits would be rounded to steps of about 0.1.
             return torch.log_softmax(hidden.float() @ head[[LETTER[k] for k in letters]].float().T, dim=-1)
 
-    if adapter:
+    if adapter or model is None:
         return forward()
     with model.disable_adapter():                      # the frozen base model: the teacher of sd, the anchor of pg
         return forward()
@@ -139,7 +168,7 @@ def learn(body):
     y = torch.tensor([labels[-TRAIN_TOKENS:]], device="cuda")
     losses = []
     for _ in range(STEPS["naive"]):
-        with torch.autocast("cuda", dtype=torch.bfloat16):
+        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=BF16):
             loss = model(input_ids=x, labels=y).loss
         loss.backward()
         S["optimizer"].step()
@@ -179,22 +208,81 @@ def score(body):
     return {"logp": dict(zip(letters, logp.tolist()))}
 
 
+def probe():
+    """Letter scores of the bare model in bf16, in exact float32, and in float32 with TF32 products. Returns the bf16 gap in nats."""
+    global BF16
+    letters = ["B", "C", "D"]
+
+    def timed(messages):
+        letter_logp(messages, letters, True)           # warm-up
+        torch.cuda.synchronize()
+        started = time.time()
+        out = letter_logp(messages, letters, True)
+        torch.cuda.synchronize()
+        return out, round(1000 * (time.time() - started), 1)
+
+    half = [timed(m) for m in PROBES]
+    base.float()
+    BF16 = False
+    full = [timed(m) for m in PROBES]
+    torch.backends.cuda.matmul.allow_tf32 = True
+    fast = [timed(m) for m in PROBES]
+    torch.backends.cuda.matmul.allow_tf32 = False
+    base.bfloat16()
+    BF16 = True
+    back = [letter_logp(m, letters, True) for m in PROBES]
+    gap = max((h[0] - f[0]).abs().max().item() for h, f in zip(half, full))
+    print("probe", json.dumps({
+        "bf16_gap": round(gap, 4), "limit": MAX_GAP,
+        "tf32_gap": round(max((t[0] - f[0]).abs().max().item() for t, f in zip(fast, full)), 4),
+        "bf16_again_gap": round(max((b - h[0]).abs().max().item() for b, h in zip(back, half)), 4),
+        "prompts": [{"tokens": render(m)["input_ids"].shape[1], "float32": [round(v, 3) for v in f[0].tolist()],
+                     "bf16": [round(v, 3) for v in h[0].tolist()], "ms_bf16": h[1], "ms_float32": f[1], "ms_tf32": t[1]}
+                    for m, h, f, t in zip(PROBES, half, full, fast)]}), flush=True)
+    return gap
+
+
 def selftest():
-    """Fail at start, not in the middle of a paid run: the adapter must begin as a no-op, learn, and reset."""
-    msgs = [{"role": "user", "content": "Pick one.\n\nOptions:\nB. CHECK\nC. RAISE to 20\nAnswer with one letter."}]
+    """The adapter must begin as a no-op, learn, leave the base model alone, and reset. Prints every number, then says pass or fail."""
+    msgs, letters = PROBES[0], ["B", "C"]
+    numbers = lambda t: [round(v, 4) for v in t.tolist()]
     reset({"rule": "sd", "tag": "selftest", "replay_m": 0, "seed": 0})
-    off, on = letter_logp(msgs, ["B", "C"], adapter=False), letter_logp(msgs, ["B", "C"], adapter=True)
-    assert (off - on).abs().max().item() < 1e-2, "a fresh adapter changes the scores"
-    target = torch.tensor([0.02, 0.98], device="cuda")
-    for _ in range(4):
-        out = train([{"messages": msgs, "letters": ["B", "C"], "q": target, "hand": S["hand"]}], loss_sd)
-    moved = letter_logp(msgs, ["B", "C"], adapter=True)
-    assert moved[1].item() > on[1].item() and out["loss_after"] <= out["loss_before"] + 1e-4, "an update does not move the policy"
-    assert (letter_logp(msgs, ["B", "C"], adapter=False) - off).abs().max().item() < 1e-2, "the base model moved"
+    off, on = letter_logp(msgs, letters, adapter=False), letter_logp(msgs, letters, adapter=True)
+    want = int(on[0] > on[1])                          # train toward the letter the model likes less, so there is room to move
+    item = {"messages": msgs, "letters": letters, "q": torch.tensor([0.98 if i == want else 0.02 for i in range(2)], device="cuda")}
+    before = [p.detach().clone() for p in params]
+    losses, first = [], {}
+    for step in range(40):
+        loss = loss_sd(item)
+        loss.backward()
+        if step == 0:
+            grads = [p.grad for p in params if p.grad is not None]
+            first = {"tensors_with_gradient": len(grads), "adapter_tensors": len(params),
+                     "gradient_norm": math.sqrt(sum(g.float().pow(2).sum().item() for g in grads)),
+                     "gradient_mean_size": sum(g.abs().sum().item() for g in grads) / max(1, sum(g.numel() for g in grads))}
+        S["optimizer"].step()
+        S["optimizer"].zero_grad()
+        if step == 0:
+            first["weight_change_norm"] = math.sqrt(sum((p.detach() - b).float().pow(2).sum().item() for p, b in zip(params, before)))
+            first["weight_change_max"] = max((p.detach() - b).abs().max().item() for p, b in zip(params, before))
+        losses.append(loss.item())
+    moved, base_after = letter_logp(msgs, letters, adapter=True), letter_logp(msgs, letters, adapter=False)
     reset({"rule": "none", "tag": None})
-    assert (letter_logp(msgs, ["B", "C"], adapter=True) - on).abs().max().item() < 1e-2, "a reset does not restore the start"
-    print("selftest ok", json.dumps({"base": [round(v, 3) for v in off.tolist()], "after_4_updates": [round(v, 3) for v in moved.tolist()],
-                                     "trainable": sum(p.numel() for p in params)}), flush=True)
+    again = letter_logp(msgs, letters, adapter=True)
+    checks = {"a fresh adapter is a no-op": (off - on).abs().max().item() < 1e-2,
+              "the adapter weights are float32": all(p.dtype == torch.float32 for p in params),
+              "the first step has a gradient and moves the weights": first["gradient_norm"] > 0 and first["weight_change_norm"] > 0,
+              "40 steps raise the trained letter by more than 0.05": (moved[want] - on[want]).item() > 0.05,
+              "the loss falls by more than 0.02 from the first 5 steps to the last 5": sum(losses[-5:]) / 5 < sum(losses[:5]) / 5 - 0.02,
+              "the base model does not move": (base_after - off).abs().max().item() < 1e-2,
+              "a reset restores the start": (again - on).abs().max().item() < 1e-2}
+    print("selftest", json.dumps({
+        "precision": "bf16" if BF16 else "float32", "passed": all(checks.values()), "failed": [k for k, v in checks.items() if not v],
+        "letters": letters, "trained_letter": letters[want], "base": numbers(off), "fresh_adapter": numbers(on),
+        "after_40_steps": numbers(moved), "base_after": numbers(base_after), "after_reset": numbers(again),
+        "losses": [round(x, 4) for x in losses], "first_step": first, "weight_dtypes": sorted({str(p.dtype) for p in params}),
+        "trainable": sum(p.numel() for p in params), "learning_rate": S["lr"]}), flush=True)
+    return all(checks.values())
 
 
 ROUTES = {"/score": score, "/learn": learn, "/reset": reset, "/expect": expect}
@@ -202,7 +290,7 @@ ROUTES = {"/score": score, "/learn": learn, "/reset": reset, "/expect": expect}
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        self._send({"status": "ok"})
+        self._send({"status": "ok", "dtype": "fake" if FAKE else "bf16" if BF16 else "float32"})
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -240,8 +328,21 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = next((int(a) for a in sys.argv[1:] if a.isdigit()), 8001)
-    reset({"rule": "none", "tag": None})
     if not FAKE:
-        selftest()
+        choice = DTYPE
+        if DTYPE == "auto":                            # the rule of docs/DECISIONS.md: bf16 unless its scores are too far from float32
+            choice = "float32" if probe() > MAX_GAP else "bf16"
+        attach_adapter()
+        if choice == "float32":
+            use_float32()
+        passed = selftest()
+        if not passed and DTYPE == "auto" and BF16:    # ... or unless the adapter does not learn in bf16
+            print("precision: bf16 failed the self-test, trying float32", flush=True)
+            use_float32()
+            passed = selftest()
+        if not passed:
+            sys.exit("the self-test failed: the selftest line above holds every number")
+        print("precision", "bf16" if BF16 else "float32", flush=True)
+    reset({"rule": "none", "tag": None})
     print("ready", flush=True)
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

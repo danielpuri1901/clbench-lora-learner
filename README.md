@@ -22,8 +22,22 @@ This repo tests the other option on a small open model (Qwen3-4B on one free Kag
 | `test_system.py` | Test of the system against a fake model server |
 | `build_notebook.py` | Writes the Kaggle notebook from the files above |
 | `run_on_gpu.sh` | Runs the three memory arms (none, prompt, lora) on one GPU machine and serves the logs over HTTP |
+| `review_tables.py` | Computes the tables of the process review from the local traces |
+| `referee.py` | The frozen script that turns the second attempt's traces into the verdict. `python3 -I referee.py --self-check` |
 | `notebooks/lora-online-poker.ipynb` | Kaggle run of this system on the poker quick test |
 | `notebooks/icl-baseline-poker.ipynb` | Kaggle run of the benchmark's prompt-memory system with the same model through vLLM |
+
+## Status
+
+The results below are from the first attempt (2026-12-14 and 2026-12-15).
+A review on 2026-12-15 found that several verdicts in this file do not hold. See [`docs/process-review.md`](docs/process-review.md).
+
+- All runs replay the same 30 deals. "3 runs" is one sample, and no interval was computed.
+- The no-memory loss against the calling station is card luck on those deals, not a result of raising into a caller.
+- "+45 big blinds per 30 hands" is not the best possible result. It is a fixed reference for the benchmark's regret curve.
+- The LoRA arm is the fixed policy "always check or call". The update had no term for better play.
+
+A second attempt is designed in [`docs/design.md`](docs/design.md) and has not run.
 
 ## Results
 

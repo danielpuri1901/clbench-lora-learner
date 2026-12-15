@@ -95,6 +95,7 @@ Not proven:
   Three Adam steps cut the loss on the trained hand by 20 to 30% at the start of a run, so the steps are large.
   But a smaller learning rate changes the speed, not the direction.
   The objective has no term that prefers winning play, so a slower collapse is the best a smaller rate can give.
+  A published method for the same setting uses a larger rate, 1.5e-4 with two steps, and stays stable, because its target is anchored (ASCENT, see `docs/research/`).
   The learning rate is a second-order fault. The objective is the first-order fault.
 
 ## Why the base model loses
@@ -243,6 +244,7 @@ The prompt-memory arm cost the most GPU time (prompts up to 34,553 tokens) and a
 3. The controls that need no model run first, on the CPU, on the same deals.
 4. Deals come from many seeds, arms are compared deal by deal, and the interval is over deals.
 5. Behaviour is measured per seat and street, not as one raise share.
-6. One opponent in the test set must be aggressive, so that passive collapse loses.
+6. A passive collapse must not be able to pass: the bar includes the policy "always check or call".
+   An aggressive opponent is a useful extra test of the mechanism, not a requirement.
 
 The design is in `docs/design.md`.

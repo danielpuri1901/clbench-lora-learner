@@ -5,37 +5,36 @@ Read this first in every session. Rewrite it, do not append. Keep it under 60 li
 ## Goal
 Decide whether a small open model can learn across episodes on Continual Learning Bench by updating its weights, with play that depends on the opponent.
 
-## Result so far (first attempt, 2026-12-14 and 2026-12-15)
-Qwen3-4B, 4-bit, LoRA r=16, 3 AdamW steps at 1e-4 after each hand, loss on the environment's text only, empty prompt for each hand.
-Big blinds per 30 hands, 3 runs per arm, Azure A100:
-- calling station: none -69, prompt memory -115, LoRA -1.
-- fit or fold: none -54, LoRA +4. Best possible +45.
-- LoRA runs stop raising after 2 to 8 updates against both opponents. Verdict: one fixed behaviour, not learning.
-The benchmark's gain metric leans on one 30-hand baseline per arm; the same no-memory procedure gave -45.5, -0.5, -12.5, -41.0 and -57.5.
+## Where we are (2026-12-15)
+Phase 1 is done. Phase 2 has not started. **It waits for Daniel's OK on `docs/design.md`.**
 
-## Why it failed (docs/process-review.md, 2026-12-15)
-- The update predicts the environment's text. It has no reward term and no anchor. The LoRA arm became the fixed policy "always check or call".
-- All runs replay the same 30 deals of seed 42. "3 runs" is one sample. No interval was reported.
-- The no-memory loss against the calling station is card luck on those deals. Against fit or fold the model never gives up a bluff.
-- "+45 is the best possible" is wrong. It is a fixed reference for the regret curve.
+## Phase 1 results
+- `docs/process-review.md`: the first attempt's update predicted the environment's text and had no reward term. The LoRA arm became the fixed policy "always check or call". All runs replayed the same 30 deals. The no-memory loss against the calling station was card luck.
+- `docs/research/`: recommend hindsight self-distillation into a LoRA adapter with replay (ASCENT 2610.05303, CLaaS 2606.05559). One weight-update submission exists on the benchmark (Learner Labs, closed model, no poker).
+- `docs/design.md`: the pre-registration. `referee.py`: frozen, SHA-256 in `docs/DECISIONS.md`, self-check passes.
 
-## In progress
-Phase 1, started 2026-12-15 11:42 CET. Done: process review. Open: research, design, referee.
+## The test in one paragraph
+Qwen3-4B, bf16, picks from a menu of actions by next-token scores. Arm `sd` trains a LoRA adapter after each hand toward the frozen model's hindsight choice.
+Number: `sd` minus the best non-learning policy (`cc`, `minraise`, `betonce`, `none`), big blinds per hand, hands 101 to 200, 20 seeds, 95% interval.
+PASS: interval above zero against `calling_station` and `fit_or_fold`, and the swap test above zero.
 
-## Next
-1. `docs/research/`, `docs/design.md`, `referee.py`.
-2. The 200-word message for Daniel. Wait for his OK.
-3. Phase 2: GPU runs, referee, `WRITEUP.md`.
+## Next (phase 2, after the OK)
+1. Stage 0, CPU: build the systems, run the fixed policies, `referee.py --controls`.
+2. Stage 1, GPU: `none` and `oracle`, `referee.py --gate`. Stop rule and plan B are in the design.
+3. Stages 2 to 4: dev, test, swap test. Stage 5: `referee.py results/phase2`, tables, `WRITEUP.md`.
 
 ## Caps
-- Phase 1 wall clock: 4 hours. Phase 2 wall clock: 30 hours.
-- Money: Azure trial credit about 146 EUR on 2026-12-15 (153.27 EUR before a run of about 1.6 A100 hours). One A100 cost about 4.4 EUR per hour so far. Floor 20 EUR.
+- Phase 1 wall clock: 4 hours, used about 1. Phase 2 wall clock: 30 hours.
+- Money: Azure trial credit about 146 EUR on 2026-12-15. Floor 20 EUR. Plan A estimate 89 EUR, plan B 107 EUR. Read the credit in the portal before each stage.
 
 ## Azure state
 Resource group `rg-danielpuri1901-4976`, Sweden Central. Environment `managedEnvironment-rgdanielpuri190-885e` with an A100 profile; quota 2 A100 and 2 T4.
-App `memory-arms` is stopped. It fetches this repository's main branch as a tarball and runs `run_on_gpu.sh 30 3`. Results are served at its URL under `/STATUS`.
+App `memory-arms` is stopped. It fetches this repository's main branch as a tarball and runs `run_on_gpu.sh`.
 App `gpu-quota-check` is a hello-world with no GPU.
+Phase 1 did not open Azure.
 
-## Known broken
+## Known broken or unverified
 - The benchmark aborts a whole run when one model call fails.
-- The README still holds the first attempt's verdicts. `docs/process-review.md` lists the ones that do not hold.
+- The plan B model id (`Qwen/Qwen3-14B`) is from memory. Confirm it at launch.
+- The speed numbers in the design are estimates. Stage 1 measures them.
+- `model_server.py`, `lora_online/system.py` and `run_on_gpu.sh` are still the first attempt's code.

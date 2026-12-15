@@ -2,6 +2,13 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-15] design | Pre-registration and frozen referee
+What: `docs/design.md` fixes the hypothesis, arms, opponents, hands, seeds, the number and its threshold. `referee.py` computes the verdict from traces and has a self-check on fake data.
+Result: self-check passes. The referee was seen to return PASS, four FAIL labels and INVALID on fake data for a missing seed, other deals, a failed session and a broken harness.
+Why: Phase 1, deliverable 3. Rules 1 and 2 of AGENTS.md.
+Cost: 0 EUR. Estimate for phase 2: plan A 20.2 A100 hours, about 89 EUR.
+Next: the message for Daniel. Phase 2 waits for his OK.
+
 ## [2026-12-15] research | Continual learning approaches and novelty check
 What: two reports in `docs/research/`. Sources: arXiv tool (abstracts of about 35 papers, full text of 3), Semantic Scholar (citing papers of the benchmark), Exa (3 pages), `gh api` on the benchmark repository.
 Result: recommend hindsight self-distillation into a LoRA adapter with replay (ASCENT, CLaaS). The same paper reports that naive online updates collapse. One weight-update submission exists on the benchmark (Learner Labs, pull request 32, closed model, no poker), so "first weight-update system" is not claimable.

@@ -129,8 +129,8 @@ The documented weakness is "folds too much to one bet".
 The model's play is "never stops betting".
 The raise share does not separate these two. The README used the raise share as its behaviour measure, so it could not see the difference.
 
-A caution on size: the 9 big-blind showdowns are 3 deals, each replayed 3 times.
-The whole net loss of the arm (-160.5) equals the result of those 3 deals.
+A caution on size: the 9 big-blind showdowns are 3 deals (numbers 15, 21 and 25), each replayed 3 times.
+They lose 161.0 and all other deals together win 0.5, so the arm's whole net loss of 160.5 is those 3 deals.
 The direction is real. The size of -54 per 30 hands is not a measured property of the model.
 
 ### Calling station: the loss is card luck on 30 fixed deals

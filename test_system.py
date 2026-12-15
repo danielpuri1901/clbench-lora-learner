@@ -170,17 +170,19 @@ def test_plan_and_contract(mod):
     stage, referee = load_file("run_stage"), load_file("referee")
     both = list(referee.OPPONENTS)
     assert stage.HANDS == referee.HANDS and stage.EVAL_HANDS == referee.EVAL_HANDS and stage.EVAL_SEED_SHIFT == referee.EVAL_SEED_SHIFT
-    assert list(stage.TEST_SEEDS) == list(referee.TEST_SEEDS) and list(stage.DEV_SEEDS) == list(referee.DEV_SEEDS)
+    n = len(stage.TEST_SEEDS)                             # 20 in plan A, 12 in plan B: always the first seeds the referee knows
+    assert list(stage.TEST_SEEDS) == list(referee.TEST_SEEDS)[:n] and n >= referee.MIN_SEEDS and list(stage.DEV_SEEDS) == list(referee.DEV_SEEDS)
+    stage.JOB["arms"] = ["sd", "pg", "naive"]
     assert set(stage.FIXED) | {"none"} == set(referee.FIXED) and stage.LEARNERS == referee.LEARNERS == mod.LEARNERS
     cpu, chains = stage.plan("controls+gate", both)
-    assert len(cpu) == 3 * 2 * 20 and len(chains) == 3 * 2 * 20 + 1
+    assert len(cpu) == 3 * 2 * n and len(chains) == 3 * 2 * n + 1
     assert len(stage.plan("dev", both)[1]) == 6 * 2 * 5
     stage.JOB["configs"].update(sd="lr1.5e-4_m8", pg="lr1e-5_m8")
     chains = stage.plan("test", both)[1]
-    assert len(chains) == 3 * 2 * 20 and all(len(c) == 3 for c in chains)
+    assert len(chains) == 3 * 2 * n and all(len(c) == 3 for c in chains)
     queues = stage.assign(chains, 4)
     assert [k for k, _ in queues] == ["all", "down_proj", "down_proj", "down_proj"]
-    assert {s["arm"] for c in queues[0][1] for s in c} == {"naive"} and sum(len(q) for _, q in queues) == 120
+    assert {s["arm"] for c in queues[0][1] for s in c} == {"naive"} and sum(len(q) for _, q in queues) == 3 * 2 * n
     assert stage.assign(stage.plan("gate", both[:1])[1], 4)[0][0] == "down_proj" and stage.assign([], 4) == []
     train, own, other = chains[0]
     assert stage.params(train, 8001) == {"arm": "sd", "opponent": "calling_station", "seed": 2000, "config": "lr1.5e-4_m8",

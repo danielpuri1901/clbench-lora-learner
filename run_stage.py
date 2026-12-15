@@ -250,7 +250,11 @@ def pack():
     for path in traces.glob("*/run_*.json"):
         target = OUT / "slim" / path.parent.name / path.name
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(slim_trace(json.loads(path.read_text()))))
+        slim = slim_trace(json.loads(path.read_text()))
+        artifacts = path.parent / "artifacts" / path.stem / "artifacts.json"     # the benchmark keeps the system's numbers here
+        if artifacts.exists():
+            slim["system_artifacts"] = json.loads(artifacts.read_text())
+        target.write_text(json.dumps(slim))
         count += 1
     with tarfile.open(OUT / "raw_traces.tar.gz", "w:gz") as archive:
         archive.add(traces, arcname="traces")
@@ -260,8 +264,9 @@ def pack():
 def main():
     opponents = JOB["apps"].get(APP, [])
     cpu, chains = plan(JOB["stage"], opponents) if opponents else ([], [])
-    dtype = JOB.get("dtype", "auto")                      # float32 since the probe of 2026-12-15 (docs/DECISIONS.md)
-    workers = min(3, int(JOB.get("workers", 4))) if dtype == "float32" else int(JOB.get("workers", 4))   # float32: twice the memory
+    dtype = JOB.get("dtype", "auto")                      # the 4B model runs in float32 since the probe of 2026-12-15
+    float_workers = int(JOB.get("workers_float32", 3))    # float32 takes twice the memory: fewer servers fit on one GPU
+    workers = min(float_workers, int(JOB.get("workers", 4))) if dtype == "float32" else int(JOB.get("workers", 4))
     queues = assign(chains, workers)
     if "--dry-run" in sys.argv:
         print(f"app {APP}: stage {JOB['stage']}, opponents {opponents}, {len(cpu)} cpu sessions, {len(chains)} chains, "
@@ -280,6 +285,10 @@ def main():
     say(f"start app={APP} stage={JOB['stage']} opponents={opponents} model={JOB['model']} seeds={len(TEST_SEEDS)} "
         f"cpu_sessions={len(cpu)} chains={len(chains)}")
     say("gpu:", gpu_line())
+    free = shutil.disk_usage(HOME).free / 1e9
+    say(f"disk: {free:.0f} GB free under {HOME}, the job asks for {JOB.get('disk_gb', 0)} GB")
+    if free < float(JOB.get("disk_gb", 0)):               # fail before a long download, not in the middle of it
+        fail(f"not enough disk for the model: {free:.0f} GB free, {JOB['disk_gb']} GB needed")
     if not opponents:
         say(f"job.json gives this app no work. Known apps: {sorted(JOB['apps'])}")
         (OUT / "DONE").touch()
@@ -328,7 +337,7 @@ def main():
         say(f"model server 8001 ready, precision {dtype}:\n{server_notes(8001)}")
         say("gpu after the first model server:", gpu_line())
         if dtype == "float32":                            # twice the memory per server
-            queues = assign(chains, min(3, workers))
+            queues = assign(chains, min(float_workers, workers))
         with ThreadPoolExecutor(len(queues)) as pool:     # the model files are on disk now: the other servers load side by side
             servers += list(pool.map(lambda q: start_server(8001 + q[0], q[1][0], dtype), list(enumerate(queues))[1:]))
         say(f"{len(queues)} model servers ready, gpu:", gpu_line())

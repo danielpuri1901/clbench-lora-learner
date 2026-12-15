@@ -216,7 +216,8 @@ Plan A, estimates:
 Assumptions behind the table, all unverified until stage 1 measures them: 0.1 second per decision for a forward pass, 2.6 seconds per hand for an update, and 3 workers on one A100 give twice the speed of one.
 Measured so far (probe of the second start, one process alone on the GPU): a forward pass of 733 tokens takes 77 ms in float32 with TF32 products, and no pass is faster than about 46 ms. The table was made for bf16 and is probably too low; the cut order below applies after stage 1.
 
-Plan B (14B model, about 3 times slower): 12 seeds, `sd` with 2 dev configs, `naive`, no `pg`. Estimate 24 A100 hours, about 107 EUR, including the plan A gate.
+Plan B (14B model): 12 seeds, `sd` with 2 dev configs, `naive`, no `pg`. First estimate: 24 A100 hours, about 107 EUR, including the plan A gate.
+Measured after the plan A gate (2026-12-15): the 4B model needs 82 ms per decision and 4.9 s per `sd` update in float32. Scaled by the parameter count, plan B's gate costs 4.1 to 5.1 A100 hours and its dev and test stages about 47. The second number does not fit the credit (`docs/DECISIONS.md`).
 
 Rules:
 

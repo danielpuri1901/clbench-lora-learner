@@ -13,7 +13,7 @@ The clbench system in lora_online/ is the only caller. --fake answers without a 
 At every start the server tests that the adapter learns and resets (line "selftest", with every number). It stops when that test fails.
 The log holds one line per call with numbers only. It never holds a prompt of the benchmark.
 """
-import json, math, random, sys, threading, time
+import gc, json, math, random, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
@@ -57,10 +57,7 @@ if not FAKE:
     from peft import LoraConfig, get_peft_model
 
     tok = AutoTokenizer.from_pretrained(MODEL)
-    base = AutoModelForCausalLM.from_pretrained(MODEL, dtype=torch.bfloat16 if BF16 else torch.float32, device_map={"": 0})
-    base.eval()
-    torch.backends.cuda.matmul.allow_tf32 = not BF16   # float32 storage and sums, TF32 products: close to the speed of bf16
-    body, head = getattr(base, base.base_model_prefix), base.get_output_embeddings().weight
+    base = body = head = None                          # set by load_model()
     model = None                                       # the LoRA wrapper around base, made by attach_adapter()
     LETTER = {}
     for k in "ABCD":
@@ -78,13 +75,17 @@ def attach_adapter():
     START = [p.detach().clone() for p in params]       # LoRA starts as a no-op (B = 0)
 
 
-def use_float32():
-    """Auto mode only. bf16 weights become float32 exactly, and the buffers the model keeps in float32 are not touched.
-    Never cast the working model back to bf16: that rounds those buffers (the rotary positions) too."""
-    global BF16
-    (model or base).float()
-    BF16 = False
-    torch.backends.cuda.matmul.allow_tf32 = True
+def load_model(float32):
+    """Load the model in one precision, in place of the one in memory: a 14B model does not fit twice on one GPU.
+    The model is never cast after loading. A cast to bf16 would also round the rotary position buffers it keeps in float32."""
+    global base, body, head, model, BF16
+    base = body = head = model = None
+    gc.collect()
+    torch.cuda.empty_cache()
+    base = AutoModelForCausalLM.from_pretrained(MODEL, dtype=torch.float32 if float32 else torch.bfloat16, device_map={"": 0}).eval()
+    body, head = getattr(base, base.base_model_prefix), base.get_output_embeddings().weight
+    BF16 = not float32
+    torch.backends.cuda.matmul.allow_tf32 = float32    # float32 storage and sums, TF32 products: close to the speed of bf16
 
 
 def render(messages):
@@ -214,9 +215,8 @@ def score(body):
 
 
 def probe():
-    """Letter scores of the bare model in bf16, and of a second copy in exact float32 and in float32 with TF32 products.
-    Returns the bf16 gap in nats. The working model is not changed."""
-    global BF16, body, head
+    """Letter scores of the bare model in bf16, then of a fresh float32 load, exact and with TF32 products.
+    Returns the bf16 gap in nats. The float32 model stays loaded."""
     letters = ["B", "C", "D"]
 
     def timed(messages):
@@ -227,24 +227,19 @@ def probe():
         torch.cuda.synchronize()
         return out, round(1000 * (time.time() - started), 1)
 
+    load_model(float32=False)
     half = [timed(m) for m in PROBES]
-    copy = AutoModelForCausalLM.from_pretrained(MODEL, dtype=torch.float32, device_map={"": 0}).eval()
-    mine = (body, head)
-    body, head, BF16 = getattr(copy, copy.base_model_prefix), copy.get_output_embeddings().weight, False
+    load_model(float32=True)
+    torch.backends.cuda.matmul.allow_tf32 = False
     full = [timed(m) for m in PROBES]
     torch.backends.cuda.matmul.allow_tf32 = True
     fast = [timed(m) for m in PROBES]
-    torch.backends.cuda.matmul.allow_tf32 = False
-    (body, head), BF16 = mine, True
-    del copy
-    torch.cuda.empty_cache()
-    again = [letter_logp(m, letters, True) for m in PROBES]
     REFERENCE.update(letters=letters, float32=[f[0] for f in full])
     gap = max((h[0] - f[0]).abs().max().item() for h, f in zip(half, full))
     print("probe", json.dumps({
         "bf16_gap": round(gap, 4), "limit": MAX_GAP,
         "tf32_gap": round(max((t[0] - f[0]).abs().max().item() for t, f in zip(fast, full)), 4),
-        "working_model_changed_by": round(max((a - h[0]).abs().max().item() for a, h in zip(again, half)), 4),
+        "gpu_gb_float32": round(torch.cuda.max_memory_allocated() / 1e9, 1),
         "prompts": [{"tokens": render(m)["input_ids"].shape[1], "float32": [round(v, 3) for v in f[0].tolist()],
                      "bf16": [round(v, 3) for v in h[0].tolist()], "ms_bf16": h[1], "ms_float32": f[1], "ms_tf32": t[1]}
                     for m, h, f, t in zip(PROBES, half, full, fast)]}), flush=True)
@@ -297,6 +292,7 @@ def selftest():
         "long_prompt_base": numbers(long_prompt), "distance_to_probe_reference": drift,
         "losses": [round(x, 4) for x in losses], "first_step": first, "weight_dtypes": sorted({str(p.dtype) for p in params}),
         "model_dtype": str(head.dtype), "tf32_products": torch.backends.cuda.matmul.allow_tf32,
+        "gpu_gb_peak": round(torch.cuda.max_memory_allocated() / 1e9, 1),
         "trainable": sum(p.numel() for p in params), "learning_rate": rate}), flush=True)
     return all(checks.values())
 
@@ -345,16 +341,17 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     port = next((int(a) for a in sys.argv[1:] if a.isdigit()), 8001)
     if not FAKE:
-        choice = DTYPE
         if DTYPE == "auto":                            # the rule of docs/DECISIONS.md: bf16 unless its scores are too far from float32
-            choice = "float32" if probe() > MAX_GAP else "bf16"
+            if probe() <= MAX_GAP:                     # the probe leaves the float32 model loaded
+                load_model(float32=False)
+        else:
+            load_model(float32=DTYPE == "float32")
         attach_adapter()
-        if choice == "float32" and BF16:               # auto picked float32: the model was loaded in bf16
-            use_float32()
         passed = selftest()
         if not passed and DTYPE == "auto" and BF16:    # ... or unless the adapter does not learn in bf16
             print("precision: bf16 failed the self-test, trying float32", flush=True)
-            use_float32()
+            load_model(float32=True)
+            attach_adapter()
             passed = selftest()
         if not passed:
             sys.exit("the self-test failed: the selftest line above holds every number")

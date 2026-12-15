@@ -1,11 +1,13 @@
 {
   "stage": "controls+gate",
-  "model": "Qwen/Qwen3-4B-Instruct-2507",
-  "dtype": "float32",
-  "seeds": 20,
-  "workers": 3,
+  "model": "Qwen/Qwen3-14B",
+  "dtype": "auto",
+  "seeds": 12,
+  "workers": 2,
+  "workers_float32": 1,
+  "disk_gb": 45,
   "cpu_workers": 8,
   "apps": {"memory-arms": ["calling_station", "fit_or_fold"]},
-  "arms": ["sd", "pg", "naive"],
-  "configs": {"sd": "", "pg": "", "naive": "first-attempt"}
+  "arms": ["sd", "naive"],
+  "configs": {"sd": "", "naive": "first-attempt"}
 }

@@ -1,0 +1,22 @@
+# Phase 2, stage 1 (plan A, Qwen3-4B, float32): referee outputs
+
+Referee SHA-256: fd3657cf477817255b1d90fd85b7155ed84a6fdeee78ec4f20632906ec27abd7
+
+$ python3 -I referee.py results/phase2 --controls
+  cc, calling_station: -0.01 [-0.06, +0.03] big blinds per hand, 20 seeds
+  minraise, calling_station: -0.07 [-0.30, +0.16] big blinds per hand, 20 seeds
+  betonce, calling_station: -0.03 [-0.12, +0.06] big blinds per hand, 20 seeds
+  cc, fit_or_fold: +0.17 [+0.13, +0.21] big blinds per hand, 20 seeds
+  minraise, fit_or_fold: +0.45 [+0.35, +0.56] big blinds per hand, 20 seeds
+  betonce, fit_or_fold: +0.47 [+0.42, +0.52] big blinds per hand, 20 seeds
+CONTROLS: harness sound
+exit code: 0
+
+$ python3 -I referee.py results/phase2 --gate
+  non-learning policies, mean of both opponents: cc +0.08, minraise +0.19, betonce +0.22, none +0.07 -> best: betonce
+  oracle minus none, calling_station: +0.27 [-0.28, +0.83] big blinds per hand
+  oracle minus none, fit_or_fold: -0.06 [-0.22, +0.11] big blinds per hand
+  oracle minus best single non-learning policy, mean of both opponents: -0.04 [-0.25, +0.18] big blinds per hand, 20 seeds (gate: interval above zero)
+  told the right profile minus told the other profile, mean of both opponents: -0.11 [-0.40, +0.17] big blinds per hand
+GATE: stop
+exit code: 1

@@ -2,6 +2,25 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-15] The gate stopped plan A. Plan B's gate fits the credit, its learner stages do not
+**Gate result, plan A (Qwen3-4B, float32, 20 seeds).** `referee.py --gate` exit 1: `oracle` minus the best single non-learning policy (`betonce`), mean of both opponents, is -0.04 with a 95% interval of [-0.25, +0.18]. Not above zero: stop.
+A second code path (`phase2_tables.py`, `results-tables/phase2-stage1.md`) gives the same numbers. `referee.py --controls` exit 0.
+**Why being told does not help** (tables 3 to 5 of that file):
+- Told about the calling station, the model does change: it raises in 11% of its decisions, where it raises in 42% untold, and the hands it bets twice or more win 62% of the time, where the untold model's win 48%. But it bets in only 14% of hands, so it gains +0.27 per hand over the untold model, with an interval of [-0.28, +0.83].
+- Told about fit or fold, it does not do what the text says. It still bets big, and after a called bet it bets again in 99% of the cases (untold 98%). It scores -0.21 per hand, where "bet once" scores +0.47.
+- Told the wrong profile against fit or fold (the calling-station text), it mostly checks and scores +0.12, better than with the right text.
+**Plan B model.** `Qwen/Qwen3-14B` exists, is not gated, apache-2.0, 14,768,307,200 parameters. Checked by the main session on the Hugging Face API on 2026-12-15, not by the phase 2 agent.
+**Cost of plan B, from the measured times** (4B, float32: 82 ms per decision with the GPU full, 4.9 s per `sd` update; scaled by 3.67 for the parameter count):
+- Its gate (72 forward-only sessions and one timed `sd` session): 4.1 to 5.1 A100 hours, 18 to 23 EUR. This fits.
+- Its dev and test stages (`sd` with 2 dev configs, `naive`, swap test, 12 seeds): about 47 A100 hours, about 214 EUR. The credit left above the floor after the gate would be about 95 EUR. This does not fit, and the registered cut order has no step left (12 seeds, no `pg`).
+- In float32 the 14B weights take 59 GB. A training pass on a full hand probably does not fit beside them on an 80 GB GPU.
+So plan B cannot give a valid learner result. Its gate alone can only add a second model to the statement about the told model.
+**What is prepared.** `job.json` on main holds the plan B gate: precision probe first (`dtype` auto, one model in memory at a time), 12 seeds, disk check before the download, one server in float32. Its traces must go to their own folder, `results/phase2-planB/`, because the referee refuses two traces for the same arm, opponent and seed.
+**Open, for Daniel.** Three ways on, none started:
+1. End now and write up the registered result: the gate stopped the 4B model, plan B is not affordable.
+2. Run the plan B gate only (18 to 23 EUR). It cannot lead to a learner test.
+3. Not registered, exploratory only, and only on his word: run `sd` on the 4B model anyway. The single timed `sd` session (seed 999, calling station, not a registered seed) scored +2.0 per hand over 200 hands, where the told model scores +0.5 and the untold +0.1. One session proves nothing; its standard error is near 1. A run with 12 seeds, both opponents and the swap test costs about 6 A100 hours, about 28 EUR. Its result would be reported as exploratory, beside the registered gate stop.
+
 ## [2026-12-15] After the second failed start: own run folders, a safer referee, float32, one more dev rate
 All four were decided before any model session ran. None changes the pass rule.
 

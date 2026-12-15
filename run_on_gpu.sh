@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Run the three memory arms (none, prompt, lora) on one GPU machine and serve the results over HTTP.
 # Made for a container started from a public PyTorch image. It needs no root, no git and no curl:
-# only bash and python. Usage: bash run_on_gpu.sh [hands] [runs]
+# only bash and python. Usage: bash run_on_gpu.sh [hands] [runs] [opponent] [arms]
+# Opponents: calling_station, fit_or_fold, loose_aggressive. Arms: any of "none lora prompt".
+# The first three-arm run was: run_on_gpu.sh 30 3 calling_station "none lora prompt"
 # Results: http://<host>:8080/  (STATUS, one log per arm, model_server.log, then DONE or FAILED)
 set -uo pipefail
 HANDS=${1:-30}
 RUNS=${2:-3}
+OPPONENT=${3:-fit_or_fold}
+ARMS=${4:-none lora}
 BENCH=5f8c50eb1e84b2eda2ef4faff757dfc812a0ea26    # benchmark commit, the one used in the Kaggle runs
 HERE=$(cd "$(dirname "$0")" && pwd)
 export HOME=/tmp/home                              # the image may run as a user with no writable home
@@ -18,7 +22,7 @@ say() { echo "$(date -u +%H:%M:%S) $*" | tee -a $OUT/STATUS; }
 fail() { say "FAILED: $*"; touch $OUT/FAILED; sleep infinity; }
 healthy() { python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:$1/health', timeout=3)" 2> /dev/null; }
 
-say "start as $(id -un 2> /dev/null || id -u), hands=$HANDS runs=$RUNS"
+say "start as $(id -un 2> /dev/null || id -u), hands=$HANDS runs=$RUNS opponent=$OPPONENT arms=$ARMS"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader >> $OUT/STATUS 2>&1
 say "install"
 # The image marks its Python as externally managed (PEP 668). This container is thrown away after the run,
@@ -52,28 +56,28 @@ cp -r $HERE/lora_online $CLB/src/systems/lora_online
 mkdir -p $CLB/results && ln -sfn $CLB/results $OUT/clb_results    # traces are served while the arms run
 python - <<PY
 import json
-json.dump({"id": "calling_station_$HANDS", "display_name": "Calling Station ($HANDS Hands)",
-           "description": "Single-stage schedule against the calling-station opponent.", "tags": ["single_variant"],
+json.dump({"id": "${OPPONENT}_$HANDS", "display_name": "$OPPONENT ($HANDS Hands)",
+           "description": "Single-stage schedule against one opponent.", "tags": ["single_variant"],
            "run_defaults": {"runs": $RUNS, "max_workers": 1, "mode": "permute"},
-           "stages": [{"variant": "calling_station", "label": "Calling Station", "notify_change": False,
+           "stages": [{"variant": "$OPPONENT", "label": "$OPPONENT", "notify_change": False,
                        "schedule": {"num_instances": $HANDS, "seed": 42}}]},
-          open("$CLB/src/tasks/exploitable_poker/schedules/calling_station_$HANDS.json", "w"), indent=2)
+          open("$CLB/src/tasks/exploitable_poker/schedules/${OPPONENT}_$HANDS.json", "w"), indent=2)
 PY
 
 run_arm() {    # arm port
   say "arm $1: start on server $2"
-  uv run clbench run exploitable_poker --schedule calling_station_$HANDS --system lora_online \
+  uv run clbench run exploitable_poker --schedule ${OPPONENT}_$HANDS --system lora_online \
     --system-params "{\"memory\": \"$1\", \"name\": \"memory_$1\", \"url\": \"http://127.0.0.1:$2\"}" \
     --max-workers 1 --no-live-dashboard --no-live-server > $OUT/arm_$1.log 2>&1 \
     && say "arm $1: done" || say "arm $1: FAILED, see arm_$1.log"
   { echo "arm $1:"; grep -E "Final cumulative|Baseline reward total|cumulative_gain=" $OUT/arm_$1.log; } >> $OUT/STATUS
 }
-run_arm none 8001 &
-NONE=$!
-run_arm lora 8002 &
-LORA=$!
-wait $NONE $LORA       # a bare "wait" also waits for the model servers, which never exit: the prompt arm never started
-run_arm prompt 8001    # alone: its long prompts need the GPU memory for themselves
+wants() { case " $ARMS " in *" $1 "*) return 0 ;; esac; return 1; }
+PIDS=""
+wants none && { run_arm none 8001 & PIDS="$PIDS $!"; }
+wants lora && { run_arm lora 8002 & PIDS="$PIDS $!"; }
+[ -n "$PIDS" ] && wait $PIDS    # a bare "wait" also waits for the model servers, which never exit
+wants prompt && run_arm prompt 8001    # alone: its long prompts need the GPU memory for themselves
 say "all arms finished"
 touch $OUT/DONE
 sleep infinity

@@ -2,6 +2,13 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-15] run | Stage controls+gate started on memory-arms
+What: the main session started app `memory-arms` at 12:32:37 UTC with commit 864a8e7: 120 fixed-policy sessions, `referee.py --controls`, then 120 forward-only model sessions (`none`, `oracle`, `oracle_other`) and one timed `sd` session, then `referee.py --gate`.
+Credit before the start, read by the main session: 159.55 USD, about 145.4 EUR. Cost shown so far for memory-arms: 36.67 EUR, about 4.5 EUR per A100 hour.
+Why: stages 0 and 1 of `docs/design.md`, amendment 1.
+Cost: open. Estimate 6 to 11 EUR.
+Next: when STATUS shows "all sessions finished": `python3 -I fetch_results.py https://memory-arms.redsand-8a705ea5.swedencentral.azurecontainerapps.io/ results/phase2/stage01`, then stop the app, then `python3 -I referee.py results/phase2 --controls` and `--gate`.
+
 ## [2026-12-15] design | Amendment 1: the pass rule compares with one fixed policy for both opponents
 What: `headroom.py` plays simple policies against a model of the two opponents with the registered menu (`results-tables/headroom.md`). `referee.py`, `docs/design.md` and the stage plan changed. New diagnostic arm `oracle_other`. Also added `test_system.py --rehearse`, which plays whole stages through the runner with a stand-in benchmark.
 Result: against fit or fold the best fixed policy wins +0.48 and the best play found +0.70, so the first rule (beat the best fixed policy against each opponent, gate at +1.1) could not be met by anyone. One card-reading policy wins +1.6 to +2.4 over both opponents. The swap test is now the condition that shows learning of the opponent; two specialists differ by 1.0 there.

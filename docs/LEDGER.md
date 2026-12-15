@@ -2,6 +2,13 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-15] research | Continual learning approaches and novelty check
+What: two reports in `docs/research/`. Sources: arXiv tool (abstracts of about 35 papers, full text of 3), Semantic Scholar (citing papers of the benchmark), Exa (3 pages), `gh api` on the benchmark repository.
+Result: recommend hindsight self-distillation into a LoRA adapter with replay (ASCENT, CLaaS). The same paper reports that naive online updates collapse. One weight-update submission exists on the benchmark (Learner Labs, pull request 32, closed model, no poker), so "first weight-update system" is not claimable.
+Why: research gate in AGENTS.md.
+Cost: 0 EUR. The arXiv tool cached the text of 3 papers on the Mac (2606.05661, 2610.05303, 2606.05559). Exa hit its rate limit once; lab statements from Anthropic and OpenAI are not covered.
+Next: `docs/design.md` and `referee.py`.
+
 ## [2026-12-15] review | Process review and failure analysis of the first attempt
 What: read the first attempt's code, traces, server logs and the benchmark's opponent code. Wrote `docs/process-review.md`. `review_tables.py` writes the tables to `results-tables/first-attempt-review.md`.
 Result: the update trains a predictor of the environment's text and has no reward term, so the collapse was fixed by design. The LoRA arm equals the fixed policy "always check or call". All runs replay the same 30 deals. The no-memory loss against the calling station is card luck on those deals. "84 updates" is explained: 9 deals per pass end before the system acts.

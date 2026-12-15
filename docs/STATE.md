@@ -6,7 +6,9 @@ Read this first in every session. Rewrite it, do not append. Keep it under 60 li
 Decide whether a small open model can learn across episodes on Continual Learning Bench by updating its weights, with play that depends on the opponent.
 
 ## Where we are (2026-12-15)
-Phase 1 is done. Phase 2 has not started. **It waits for Daniel's OK on `docs/design.md`.**
+Phase 1 is done. Daniel approved `docs/design.md` on 2026-12-15 ("Yes, start it"). Phase 2 is in progress.
+The agent builds the stage 0 and stage 1 code; it is not committed yet. No GPU app has started.
+The main session does every Azure portal action (credit check, Start, Stop, second app) when the agent asks. The agent never opens the portal.
 
 ## Phase 1 results
 - `docs/process-review.md`: the first attempt's update predicted the environment's text and had no reward term. The LoRA arm became the fixed policy "always check or call". All runs replayed the same 30 deals. The no-memory loss against the calling station was card luck.

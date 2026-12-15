@@ -49,6 +49,7 @@ tarfile.open(fileobj=io.BytesIO(urllib.request.urlopen(url).read())).extractall(
 PY
 cd $CLB && uv sync -q --python 3.13 --extra poker >> $OUT/install.log 2>&1 || fail "uv sync"
 cp -r $HERE/lora_online $CLB/src/systems/lora_online
+mkdir -p $CLB/results && ln -sfn $CLB/results $OUT/clb_results    # traces are served while the arms run
 python - <<PY
 import json
 json.dump({"id": "calling_station_$HANDS", "display_name": "Calling Station ($HANDS Hands)",
@@ -68,10 +69,11 @@ run_arm() {    # arm port
   { echo "arm $1:"; grep -E "Final cumulative|Baseline reward total|cumulative_gain=" $OUT/arm_$1.log; } >> $OUT/STATUS
 }
 run_arm none 8001 &
+NONE=$!
 run_arm lora 8002 &
-wait
+LORA=$!
+wait $NONE $LORA       # a bare "wait" also waits for the model servers, which never exit: the prompt arm never started
 run_arm prompt 8001    # alone: its long prompts need the GPU memory for themselves
-cp -r $CLB/results $OUT/clb_results 2> /dev/null
 say "all arms finished"
 touch $OUT/DONE
 sleep infinity

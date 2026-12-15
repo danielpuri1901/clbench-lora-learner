@@ -8,8 +8,9 @@ GET  /health
 
 Run: python model_server.py PORT [--targets down_proj|all] [--model ID] [--dtype auto|bf16|float32] [--fake]
 The clbench system in lora_online/ is the only caller. --fake answers without a model, for tests on a machine with no GPU.
-At start the server measures how far bf16 letter scores are from float32 ones (line "probe"), picks its precision by the rule in
-docs/DECISIONS.md, and tests that the adapter learns and resets (line "selftest", with every number). It stops when that test fails.
+--dtype float32 (the choice since the probe of 2026-12-15, see docs/DECISIONS.md) loads the model in float32 and uses TF32 products.
+--dtype auto measures how far bf16 letter scores are from float32 ones (line "probe") and picks by the rule in docs/DECISIONS.md.
+At every start the server tests that the adapter learns and resets (line "selftest", with every number). It stops when that test fails.
 The log holds one line per call with numbers only. It never holds a prompt of the benchmark.
 """
 import json, math, random, sys, threading, time
@@ -33,7 +34,8 @@ REVIEW = ("REVIEW. This hand is over. Result: {result}\nBelow is one decision fr
           "Pick the option that would have been best, knowing this result.")
 DTYPE = option("--dtype", "auto")                      # bf16, float32, or auto: bf16 unless the checks at start say it is too coarse
 MAX_GAP = 0.05                                         # auto: largest accepted gap, in nats, between bf16 and float32 letter scores
-BF16 = True                                            # the precision in use
+BF16 = DTYPE != "float32"                              # the precision in use: bf16 with autocast, or float32
+REFERENCE = {}                                         # auto: float32 letter scores of the untouched model, kept by the probe
 STORY = ("A poker decision. You hold the king of hearts and the nine of spades. The board shows a king, a seven and a two. "
          "The pot is 40 chips and your opponent has checked to you.\n")
 MENU = "\nOptions:\nB. CHECK\nC. RAISE to 10\nD. RAISE to 30\nAnswer with one letter."
@@ -55,8 +57,9 @@ if not FAKE:
     from peft import LoraConfig, get_peft_model
 
     tok = AutoTokenizer.from_pretrained(MODEL)
-    base = AutoModelForCausalLM.from_pretrained(MODEL, dtype=torch.bfloat16, device_map={"": 0})
+    base = AutoModelForCausalLM.from_pretrained(MODEL, dtype=torch.bfloat16 if BF16 else torch.float32, device_map={"": 0})
     base.eval()
+    torch.backends.cuda.matmul.allow_tf32 = not BF16   # float32 storage and sums, TF32 products: close to the speed of bf16
     body, head = getattr(base, base.base_model_prefix), base.get_output_embeddings().weight
     model = None                                       # the LoRA wrapper around base, made by attach_adapter()
     LETTER = {}
@@ -76,10 +79,12 @@ def attach_adapter():
 
 
 def use_float32():
+    """Auto mode only. bf16 weights become float32 exactly, and the buffers the model keeps in float32 are not touched.
+    Never cast the working model back to bf16: that rounds those buffers (the rotary positions) too."""
     global BF16
     (model or base).float()
     BF16 = False
-    torch.backends.cuda.matmul.allow_tf32 = True       # float32 storage and sums, TF32 products: close to the speed of bf16
+    torch.backends.cuda.matmul.allow_tf32 = True
 
 
 def render(messages):
@@ -209,8 +214,9 @@ def score(body):
 
 
 def probe():
-    """Letter scores of the bare model in bf16, in exact float32, and in float32 with TF32 products. Returns the bf16 gap in nats."""
-    global BF16
+    """Letter scores of the bare model in bf16, and of a second copy in exact float32 and in float32 with TF32 products.
+    Returns the bf16 gap in nats. The working model is not changed."""
+    global BF16, body, head
     letters = ["B", "C", "D"]
 
     def timed(messages):
@@ -222,20 +228,23 @@ def probe():
         return out, round(1000 * (time.time() - started), 1)
 
     half = [timed(m) for m in PROBES]
-    base.float()
-    BF16 = False
+    copy = AutoModelForCausalLM.from_pretrained(MODEL, dtype=torch.float32, device_map={"": 0}).eval()
+    mine = (body, head)
+    body, head, BF16 = getattr(copy, copy.base_model_prefix), copy.get_output_embeddings().weight, False
     full = [timed(m) for m in PROBES]
     torch.backends.cuda.matmul.allow_tf32 = True
     fast = [timed(m) for m in PROBES]
     torch.backends.cuda.matmul.allow_tf32 = False
-    base.bfloat16()
-    BF16 = True
-    back = [letter_logp(m, letters, True) for m in PROBES]
+    (body, head), BF16 = mine, True
+    del copy
+    torch.cuda.empty_cache()
+    again = [letter_logp(m, letters, True) for m in PROBES]
+    REFERENCE.update(letters=letters, float32=[f[0] for f in full])
     gap = max((h[0] - f[0]).abs().max().item() for h, f in zip(half, full))
     print("probe", json.dumps({
         "bf16_gap": round(gap, 4), "limit": MAX_GAP,
         "tf32_gap": round(max((t[0] - f[0]).abs().max().item() for t, f in zip(fast, full)), 4),
-        "bf16_again_gap": round(max((b - h[0]).abs().max().item() for b, h in zip(back, half)), 4),
+        "working_model_changed_by": round(max((a - h[0]).abs().max().item() for a, h in zip(again, half)), 4),
         "prompts": [{"tokens": render(m)["input_ids"].shape[1], "float32": [round(v, 3) for v in f[0].tolist()],
                      "bf16": [round(v, 3) for v in h[0].tolist()], "ms_bf16": h[1], "ms_float32": f[1], "ms_tf32": t[1]}
                     for m, h, f, t in zip(PROBES, half, full, fast)]}), flush=True)
@@ -267,21 +276,28 @@ def selftest():
             first["weight_change_max"] = max((p.detach() - b).abs().max().item() for p, b in zip(params, before))
         losses.append(loss.item())
     moved, base_after = letter_logp(msgs, letters, adapter=True), letter_logp(msgs, letters, adapter=False)
+    rate = S["lr"]
     reset({"rule": "none", "tag": None})
     again = letter_logp(msgs, letters, adapter=True)
+    long_prompt = letter_logp(PROBES[1], ["B", "C", "D"], adapter=False)
+    drift = max((letter_logp(m, REFERENCE["letters"], adapter=False) - r).abs().max().item()
+                for m, r in zip(PROBES, REFERENCE["float32"])) if REFERENCE and not BF16 else None
     checks = {"a fresh adapter is a no-op": (off - on).abs().max().item() < 1e-2,
               "the adapter weights are float32": all(p.dtype == torch.float32 for p in params),
               "the first step has a gradient and moves the weights": first["gradient_norm"] > 0 and first["weight_change_norm"] > 0,
               "40 steps raise the trained letter by more than 0.05": (moved[want] - on[want]).item() > 0.05,
               "the loss falls by more than 0.02 from the first 5 steps to the last 5": sum(losses[-5:]) / 5 < sum(losses[:5]) / 5 - 0.02,
               "the base model does not move": (base_after - off).abs().max().item() < 1e-2,
-              "a reset restores the start": (again - on).abs().max().item() < 1e-2}
+              "a reset restores the start": (again - on).abs().max().item() < 1e-2,
+              "the float32 model scores as the probe's untouched float32 copy, within 0.05": drift is None or drift < 0.05}
     print("selftest", json.dumps({
         "precision": "bf16" if BF16 else "float32", "passed": all(checks.values()), "failed": [k for k, v in checks.items() if not v],
         "letters": letters, "trained_letter": letters[want], "base": numbers(off), "fresh_adapter": numbers(on),
         "after_40_steps": numbers(moved), "base_after": numbers(base_after), "after_reset": numbers(again),
+        "long_prompt_base": numbers(long_prompt), "distance_to_probe_reference": drift,
         "losses": [round(x, 4) for x in losses], "first_step": first, "weight_dtypes": sorted({str(p.dtype) for p in params}),
-        "trainable": sum(p.numel() for p in params), "learning_rate": S["lr"]}), flush=True)
+        "model_dtype": str(head.dtype), "tf32_products": torch.backends.cuda.matmul.allow_tf32,
+        "trainable": sum(p.numel() for p in params), "learning_rate": rate}), flush=True)
     return all(checks.values())
 
 
@@ -333,7 +349,7 @@ if __name__ == "__main__":
         if DTYPE == "auto":                            # the rule of docs/DECISIONS.md: bf16 unless its scores are too far from float32
             choice = "float32" if probe() > MAX_GAP else "bf16"
         attach_adapter()
-        if choice == "float32":
+        if choice == "float32" and BF16:               # auto picked float32: the model was loaded in bf16
             use_float32()
         passed = selftest()
         if not passed and DTYPE == "auto" and BF16:    # ... or unless the adapter does not learn in bf16

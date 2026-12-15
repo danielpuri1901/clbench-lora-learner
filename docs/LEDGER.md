@@ -2,6 +2,15 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-15] run | Second start of stage controls+gate: two sessions shared one run folder, the referee died on it
+What: app `memory-arms`, commit ce8a4db, started 12:48:07 UTC by the main session, stopped at about 12:53 after the copy to `results/phase2/stage01-failed-2/`.
+Result: 120 of 120 fixed-policy sessions reported done, then `referee.py --controls` exit 1 with no output, and the run stopped before any model session. The model server itself came up: probe, self-test passed in float32, "ready".
+Cause, from the copied logs: 120 sessions but 119 run names. `cc` against fit or fold, seeds 2015 and 2016, both got the benchmark's run name `2026-12-15T12-49-18.333374Z` (a start time in microseconds) and wrote the same trace file.
+Also found in the probe line: bf16 letter scores are up to 0.60 nats from float32; and the probe's own cast back to bf16 damaged the model's rotary buffers (1.95 nats). No model session ran on that model.
+Fix: own run folder per session and a check of every trace; referee names an unreadable trace as INVALID and its error output goes to STATUS; traces are packed on FAILED; model loaded in float32 directly; probe uses its own copy; one lower rate in the `sd` dev grid. See DECISIONS.
+Cost: about 5 minutes of one A100, about 0.4 EUR. Two failed starts together about 0.8 EUR.
+Next: main session starts `memory-arms` again with the fixed commit.
+
 ## [2026-12-15] run | First start of stage controls+gate: controls passed, model server stopped in its self-test
 What: app `memory-arms`, commit 864a8e7, started 12:32:37 UTC by the main session, stopped by it at about 12:37 after the copy to `results/phase2/stage01-failed-1/`.
 Result: install 27 s, benchmark sync, 120 of 120 fixed-policy sessions done. The container's `referee.py --controls` exit 0, "CONTROLS: harness sound": cc -0.01 and +0.17, minraise -0.07 and +0.45, betonce -0.03 and +0.47 (calling station, fit or fold). These agree with `results-tables/headroom.md`. The model server stopped at 12:34:24 with "AssertionError: an update does not move the policy". No model session ran.

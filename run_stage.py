@@ -22,7 +22,7 @@ TEST_SEEDS = range(2000, 2000 + int(JOB.get("seeds", 20)))
 DEV_SEEDS = range(1000, 1005)
 TIMING_SEED, EXPLORE_SEEDS = 999, range(4000, 4005)        # outside every registered seed set
 FIXED, LEARNERS = ("cc", "minraise", "betonce"), ("sd", "pg", "naive")
-DEV_CONFIGS = {"sd": ["lr1.5e-4_m0", "lr1.5e-4_m8", "lr5e-5_m8"], "pg": ["lr1e-5_m8", "lr5e-5_m8"]}
+DEV_CONFIGS = {"sd": ["lr1.5e-4_m0", "lr1.5e-4_m8", "lr5e-5_m8", "lr1.5e-5_m8"], "pg": ["lr1e-5_m8", "lr5e-5_m8"]}
 KIND = {"naive": "all"}                                    # which LoRA shape an arm needs; every other arm takes "down_proj"
 HOME, OUT = Path(os.environ.get("STAGE_HOME", "/tmp/home")), Path(os.environ.get("STAGE_OUT", "/tmp/results"))
 CLB = Path(os.environ.get("STAGE_CLB", f"/tmp/continual-learning-bench-{BENCH}"))
@@ -106,6 +106,10 @@ def say(*parts):
 
 def fail(*parts):
     say("FAILED:", *parts)
+    try:                                                  # bring the evidence home: the copy takes slim/ and the archive
+        say("packed %d slim traces, raw archive %.1f MB" % pack())
+    except Exception as why:
+        say(f"could not pack the traces: {type(why).__name__}: {why}")
     (OUT / "FAILED").touch()
     while not REHEARSAL:                                  # keep serving the logs until the app is stopped
         time.sleep(3600)
@@ -117,40 +121,41 @@ def sh(command, log, **kwargs):
         return subprocess.run(command, stdout=f, stderr=subprocess.STDOUT, **kwargs).returncode
 
 
-def finished_since(s, started):
-    """True when a completed trace of this session was written after `started`, whatever the exit code said."""
-    for path in (CLB / "results/exploitable_poker/traces").glob("*/run_*.json"):
-        if path.stat().st_mtime >= started:
-            try:
-                trace = json.loads(path.read_text())
-            except ValueError:
-                continue
-            p = (trace.get("system") or {}).get("params") or {}
-            same = (trace.get("schedule"), p.get("arm"), p.get("mode", "online"), p.get("config", ""), p.get("trained_on")) == \
-                (schedule_id(s), s["arm"], s["mode"], s["config"], s["trained_on"])
-            if same and trace.get("status") == "completed" and len(trace.get("instance_outcomes") or []) == s["hands"]:
-                return True
-    return False
+def trace_file(group):
+    return CLB / "results/exploitable_poker/traces" / group / "run_0000.json"
+
+
+def complete(s, group):
+    """True when this attempt left a whole trace of the registered length in its own folder."""
+    try:
+        trace = json.loads(trace_file(group).read_text())
+    except (OSError, ValueError):
+        return False
+    return (trace.get("status"), trace.get("schedule"), len(trace.get("instance_outcomes") or [])) == ("completed", schedule_id(s), s["hands"])
 
 
 def run_session(s, port=0):
-    """One benchmark run. Tried twice. Returns True when the benchmark finished it."""
+    """One benchmark run. Tried twice. Returns True when it left a whole trace."""
     clbench = CLB / ".venv/bin/clbench"
-    command = ([str(clbench)] if clbench.exists() else ["uv", "run", "clbench"]) + [
-        "run", "exploitable_poker", "--schedule", schedule_id(s), "--system", "lora_online",
-        "--system-params", json.dumps(params(s, port)), "--max-workers", "1", "--no-live-dashboard", "--no-live-server"]
     for attempt in (1, 2):
+        # The benchmark names a run folder by its start time in microseconds, so two sessions that start together can share one.
+        group = f"{name(s)}-try{attempt}"
+        command = ([str(clbench)] if clbench.exists() else ["uv", "run", "clbench"]) + [
+            "run", "exploitable_poker", "--schedule", schedule_id(s), "--system", "lora_online", "--run-group-id", group,
+            "--system-params", json.dumps(params(s, port)), "--max-workers", "1", "--no-live-dashboard", "--no-live-server"]
         started = time.time()
         code = sh(command, f"logs/{name(s)}.log", cwd=CLB)
         seconds = time.time() - started
-        if code != 0 and finished_since(s, started):      # the trace is complete: do not play the session twice
-            say(f"session {name(s)}: exit {code} after a complete trace, see its log")
-            code = 0
-        if code == 0:
+        if complete(s, group):
+            if code != 0:
+                say(f"session {name(s)}: exit {code} after a complete trace, see its log")
             with LOCK:
                 TIMES.append((s["arm"], s["mode"], s["hands"], seconds))
             return True
-        say(f"session {name(s)} failed (attempt {attempt}, exit {code}, {seconds:.0f} s)")
+        say(f"session {name(s)} failed (attempt {attempt}, exit {code}, {seconds:.0f} s, no complete trace)")
+        if trace_file(group).parent.exists():
+            (OUT / "failed_traces").mkdir(exist_ok=True)
+            shutil.move(str(trace_file(group).parent), str(OUT / "failed_traces" / group))
     with LOCK:
         FAILED.append(name(s))
     return False
@@ -187,7 +192,7 @@ def server_notes(port, tail=0):
     return "\n".join(notes + (last[-tail:] if tail else []))
 
 
-def start_server(port, kind, dtype="auto"):
+def start_server(port, kind, dtype):
     log = open(OUT / f"model_server_{port}.log", "a")
     proc = subprocess.Popen([sys.executable, str(HERE / "model_server.py"), str(port), "--targets", kind, "--model", JOB["model"],
                              "--dtype", dtype] + (["--fake"] if REHEARSAL else []), stdout=log, stderr=subprocess.STDOUT)
@@ -204,7 +209,8 @@ def referee(mode):
     """A copy of the verdict for the STATUS page. The result that counts is the same script run on the copied traces."""
     result = subprocess.run([sys.executable, str(HERE / "referee.py"), str(CLB / "results/exploitable_poker/traces")] + ([mode] if mode else []),
                             capture_output=True, text=True)
-    say(f"referee {mode or 'verdict'} exit {result.returncode}\n" + result.stdout.rstrip())
+    errors = "\n".join(result.stderr.rstrip().splitlines()[-12:])     # a Python error of the referee must be visible
+    say(f"referee {mode or 'verdict'} exit {result.returncode}\n" + result.stdout.rstrip() + ("\nreferee error output:\n" + errors if errors else ""))
     return result.returncode
 
 
@@ -254,7 +260,9 @@ def pack():
 def main():
     opponents = JOB["apps"].get(APP, [])
     cpu, chains = plan(JOB["stage"], opponents) if opponents else ([], [])
-    queues = assign(chains, int(JOB.get("workers", 4)))
+    dtype = JOB.get("dtype", "auto")                      # float32 since the probe of 2026-12-15 (docs/DECISIONS.md)
+    workers = min(3, int(JOB.get("workers", 4))) if dtype == "float32" else int(JOB.get("workers", 4))   # float32: twice the memory
+    queues = assign(chains, workers)
     if "--dry-run" in sys.argv:
         print(f"app {APP}: stage {JOB['stage']}, opponents {opponents}, {len(cpu)} cpu sessions, {len(chains)} chains, "
               f"{sum(len(c) for c in chains)} model sessions")
@@ -284,7 +292,7 @@ def main():
         fail("pip install, see install.log")
     servers = []
     if queues:                                            # the first server downloads the model while the benchmark installs
-        first = threading.Thread(target=lambda: servers.append(start_server(8001, queues[0][0])))
+        first = threading.Thread(target=lambda: servers.append(start_server(8001, queues[0][0], dtype)))
         first.start()
     if not REHEARSAL:
         say(f"fetch benchmark {BENCH}")
@@ -316,11 +324,11 @@ def main():
 
     if queues:
         first.join()
-        dtype = json.load(urllib.request.urlopen("http://127.0.0.1:8001/health", timeout=10)).get("dtype", "bf16")
+        dtype = json.load(urllib.request.urlopen("http://127.0.0.1:8001/health", timeout=10)).get("dtype", dtype)
         say(f"model server 8001 ready, precision {dtype}:\n{server_notes(8001)}")
         say("gpu after the first model server:", gpu_line())
         if dtype == "float32":                            # twice the memory per server
-            queues = assign(chains, min(3, int(JOB.get("workers", 4))))
+            queues = assign(chains, min(3, workers))
         with ThreadPoolExecutor(len(queues)) as pool:     # the model files are on disk now: the other servers load side by side
             servers += list(pool.map(lambda q: start_server(8001 + q[0], q[1][0], dtype), list(enumerate(queues))[1:]))
         say(f"{len(queues)} model servers ready, gpu:", gpu_line())

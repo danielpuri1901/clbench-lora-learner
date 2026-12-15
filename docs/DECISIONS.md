@@ -2,6 +2,28 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-15] After the second failed start: own run folders, a safer referee, float32, one more dev rate
+All four were decided before any model session ran. None changes the pass rule.
+
+**1. Every session gets its own run folder (cause of the failure).**
+The benchmark names a run by its start time in microseconds. In the second start two fixed-policy sessions that started together (`cc`, fit or fold, seeds 2015 and 2016) got the same name, `2026-12-15T12-49-18.333374Z`, and wrote the same trace file. The copied logs show 120 sessions and 119 run names. The referee then died on that file.
+Fix: the runner passes `--run-group-id <session name>-try<n>` to the benchmark. After every session it checks that this folder holds a whole trace of the registered length. A session without one is a failed attempt, whatever its exit code.
+
+**2. Referee change for harness safety. Pass rule unchanged.**
+`load` now turns a trace it cannot read or parse into INVALID with the file's name, where it used to die with a Python error and no message.
+The runner also writes the referee's error output to STATUS, and it packs the traces on any FAILED so that the copy brings the evidence home.
+Referee SHA-256 before: `9f800a196dd3dbcd5fee8377212dadecfae5fd5d65797fe5ed32e722e409b563`. After: `fd3657cf477817255b1d90fd85b7155ed84a6fdeee78ec4f20632906ec27abd7`. `python3 -I referee.py --self-check` passes and now covers a broken trace file.
+
+**3. The model runs in float32 with TF32 products.**
+The probe of the second start, on the model as loaded: bf16 letter scores differ from float32 ones by up to 0.60 nats (long prompt, an unlikely letter) and by 0.15 and 0.24 on the two less likely letters of the short prompt. The limit fixed before the start was 0.05. TF32 differs from exact float32 by 0.018.
+One forward pass of a 733-token prompt: bf16 49 ms, float32 with TF32 77 ms, exact float32 343 ms.
+So `job.json` now says `"dtype": "float32"` and the server loads the model in float32 directly. At most 3 servers per GPU.
+A fault of the probe itself, found in its own numbers: it cast the model to float32 and back to bf16 in place, which also rounded the rotary position buffers that the model keeps in float32 (the bf16 scores after the round trip differed by 1.95 nats from before). The self-test of that start therefore ran on a slightly damaged model. No model session ran, so no result is affected. The probe now loads its own float32 copy and never casts the working model back.
+
+**4. The dev grid of `sd` gains the rate 1.5e-5.**
+The self-test showed that one step at 1.5e-4 cuts the loss on a single decision from 2.04 to 0.41. The rates in the grid came from papers whose loss is a mean over thousands of tokens; ours is a mean over a few single decisions, so the same rate moves the policy much more.
+Grid now: (1.5e-4, m 0), (1.5e-4, m 8), (5e-5, m 8), (1.5e-5, m 8). No learner session existed when this was decided.
+
 ## [2026-12-15] The model server picks its precision at start by a fixed rule (harness decision, before the gate data)
 The first paid start stopped in the model server's self-test with "an update does not move the policy" and no numbers.
 Two faults of the test itself are certain. It trained toward the letter C without checking which letter the base model already prefers, so a model that already prefers C fails it. It compared two neighbouring steps, so one noisy step fails it.

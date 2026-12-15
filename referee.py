@@ -1,5 +1,6 @@
 """Referee for the second attempt. It turns recorded benchmark traces into the verdict. Frozen by docs/design.md.
 Pass rule as amended on 2026-12-15, before any GPU measurement (docs/DECISIONS.md, amendment 1).
+A trace that cannot be read is INVALID with its file name (harness safety, same date; the pass rule did not change).
 
     python3 -I referee.py results/phase2            confirmatory verdict   exit 0 PASS, 1 FAIL, 2 INVALID
     python3 -I referee.py results/phase2 --controls fixed policies only    exit 0 harness sound, 2 INVALID
@@ -50,30 +51,42 @@ def load(root):
     """sessions[(arm, mode, opponent, seed, trained_on)] = {"rewards", "ids", "kinds", "config"}"""
     sessions = {}
     for path in sorted(Path(root).rglob("run_*.json")):
-        trace = json.loads(path.read_text())
-        match = SCHEDULE.match(str(trace.get("schedule")))
-        params = (trace.get("system") or {}).get("params") or {}
-        if not match or "arm" not in params:
+        try:
+            entry = read(path)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as why:
+            raise Invalid(f"{path}: cannot be read as a trace ({type(why).__name__}: {str(why)[:200]})") from why
+        if entry is None:
             continue                                   # not a trace of this experiment
-        opponent, hands, seed = match[1], int(match[2]), int(match[3])
-        mode = params.get("mode", "online")
-        outcomes = trace.get("instance_outcomes") or []
-        if trace.get("status") != "completed" or len(outcomes) != hands or hands != (HANDS if mode == "online" else EVAL_HANDS):
-            raise Invalid(f"{path}: not a completed session of the registered length")
-        kinds = collections.Counter()
-        for step in trace.get("interactions") or []:
-            act = step["response"]["action"]
-            name = str(act.get("action", "")).upper()
-            small = act.get("amount") == (step["query"].get("metadata") or {}).get("min_raise")
-            kinds[("small raise" if small else "big raise") if name == "RAISE" else "fold" if name == "FOLD" else "check or call"] += 1
-        key = (params["arm"], mode, opponent, seed if mode == "online" else int(params["train_seed"]), params.get("trained_on"))
+        key, session = entry
         if key in sessions:
             raise Invalid(f"{path}: second trace for {key}")
-        if mode == "frozen" and seed != key[3] + EVAL_SEED_SHIFT:
-            raise Invalid(f"{path}: a frozen session must use seed train_seed + {EVAL_SEED_SHIFT}")
-        sessions[key] = {"rewards": [float(o["reward"]) for o in outcomes], "ids": [o["instance_id"] for o in outcomes],
-                         "kinds": kinds, "config": params.get("config", "")}
+        sessions[key] = session
     return sessions
+
+
+def read(path):
+    """One trace file -> (key, session), or None when the file is not a session of this experiment."""
+    trace = json.loads(path.read_text())
+    match = SCHEDULE.match(str(trace.get("schedule")))
+    params = (trace.get("system") or {}).get("params") or {}
+    if not match or "arm" not in params:
+        return None
+    opponent, hands, seed = match[1], int(match[2]), int(match[3])
+    mode = params.get("mode", "online")
+    outcomes = trace.get("instance_outcomes") or []
+    if trace.get("status") != "completed" or len(outcomes) != hands or hands != (HANDS if mode == "online" else EVAL_HANDS):
+        raise Invalid(f"{path}: not a completed session of the registered length")
+    kinds = collections.Counter()
+    for step in trace.get("interactions") or []:
+        act = step["response"]["action"]
+        name = str(act.get("action", "")).upper()
+        small = act.get("amount") == (step["query"].get("metadata") or {}).get("min_raise")
+        kinds[("small raise" if small else "big raise") if name == "RAISE" else "fold" if name == "FOLD" else "check or call"] += 1
+    key = (params["arm"], mode, opponent, seed if mode == "online" else int(params["train_seed"]), params.get("trained_on"))
+    if mode == "frozen" and seed != key[3] + EVAL_SEED_SHIFT:
+        raise Invalid(f"{path}: a frozen session must use seed train_seed + {EVAL_SEED_SHIFT}")
+    return key, {"rewards": [float(o["reward"]) for o in outcomes], "ids": [o["instance_id"] for o in outcomes],
+                 "kinds": kinds, "config": params.get("config", "")}
 
 
 def window_mean(session):
@@ -308,6 +321,12 @@ def self_check():
     with tempfile.TemporaryDirectory() as root:                                  # the gate must stop when the told model is no better
         world(root, learner_edge=3.0, own_edge=3.0, oracle_edge=0.3)
         assert main([root, "--gate"], out=quiet) == 1 and main([root, "--controls"], out=quiet) == 0
+    with tempfile.TemporaryDirectory() as root:                                  # a trace cut in the middle is INVALID, with its name
+        world(root, learner_edge=3.0, own_edge=3.0)
+        broken = Path(root) / "cc-online-fit_or_fold-2003-None/run_0000.json"
+        broken.write_text(broken.read_text()[:500])
+        lines = []
+        assert main([root], out=lines.append) == 2 and "cc-online-fit_or_fold-2003-None" in lines[0] and "cannot be read" in lines[0]
     with tempfile.TemporaryDirectory() as root:                                  # a harness whose check-or-call policy wins must be refused
         world(root, learner_edge=3.0, own_edge=3.0, cc_edge=1.0)
         assert main([root, "--controls"], out=quiet) == 2 and main([root], out=quiet) == 2

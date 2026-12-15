@@ -174,7 +174,7 @@ def test_plan_and_contract(mod):
     assert set(stage.FIXED) | {"none"} == set(referee.FIXED) and stage.LEARNERS == referee.LEARNERS == mod.LEARNERS
     cpu, chains = stage.plan("controls+gate", both)
     assert len(cpu) == 3 * 2 * 20 and len(chains) == 3 * 2 * 20 + 1
-    assert len(stage.plan("dev", both)[1]) == 5 * 2 * 5
+    assert len(stage.plan("dev", both)[1]) == 6 * 2 * 5
     stage.JOB["configs"].update(sd="lr1.5e-4_m8", pg="lr1e-5_m8")
     chains = stage.plan("test", both)[1]
     assert len(chains) == 3 * 2 * 20 and all(len(c) == 3 for c in chains)
@@ -254,9 +254,10 @@ schedule = json.loads((root / "src/tasks/exploitable_poker/schedules" / (value("
 params = json.loads(value("--system-params"))
 stage = schedule["stages"][0]
 opponent, hands, seed = stage["variant"], stage["schedule"]["num_instances"], stage["schedule"]["seed"]
-flaky = root / f"flaky-{{params['arm']}}-{{seed}}"
-if (params["arm"], seed) == ("none", 2003) and not flaky.exists():      # the first try of one session dies
-    flaky.touch()
+flaky = root / f"flaky-{{params['arm']}}-{{opponent}}-{{seed}}"
+first_try = not flaky.exists()
+flaky.touch()
+if (params["arm"], seed) == ("none", 2003) and first_try:               # the first try of one session dies
     sys.exit(3)
 registry = {{}}
 interface = types.ModuleType("src.interface")
@@ -286,11 +287,13 @@ for i in range(hands):
     chips = round((luck + (edge if i >= 100 or hands == 100 else 0.0)) * 10)
     system.observe(Observation(f"Hand {{i + 1}} complete: You WON!\n\nNet chip change this hand: {{chips:+d}} chips", True))
     outcomes.append({{"instance_id": f"poker:{{opponent}}:hand:seed{{seed}}_hand{{i + 1}}", "reward": chips / 10}})
-folder = root / "results/exploitable_poker/traces" / uuid.uuid4().hex
+folder = root / "results/exploitable_poker/traces" / value("--run-group-id")     # the runner names the folder
 folder.mkdir(parents=True)
-(folder / "run_0000.json").write_text(json.dumps({{
+text = json.dumps({{
     "status": "completed", "schedule": schedule["id"], "system": {{"params": params}}, "execution": {{"usage": {{}}}},
-    "instance_outcomes": outcomes, "interactions": interactions, "system_artifacts": system.get_run_artifacts()}}))
+    "instance_outcomes": outcomes, "interactions": interactions, "system_artifacts": system.get_run_artifacts()}})
+cut = (params["arm"], seed) == ("cc", 2005) and first_try                # the first try of one session leaves half a trace, exit 0
+(folder / "run_0000.json").write_text(text[:len(text) // 2] if cut else text)
 if (params["arm"], seed) == ("oracle", 2004):                          # one session exits with an error after a complete trace
     sys.exit(1)
 '''
@@ -319,7 +322,12 @@ def rehearse():
             assert done.returncode == 0 and (root / "out" / stage / "DONE").exists(), status[-3000:] + done.stderr[-2000:]
             print(f"--- STATUS of the rehearsed stage {stage} ---\n{status}")
         status = (root / "out/controls+gate/STATUS").read_text()
-        assert "failed (attempt 1, exit 3" in status and "exit 1 after a complete trace" in status, "the two planted faults must show"
+        assert "failed (attempt 1, exit 3" in status and "exit 1 after a complete trace" in status, "the planted faults must show"
+        assert "failed (attempt 1, exit 0" in status and "no complete trace" in status, "half a trace with exit 0 must count as a failure"
+        folders = [p.name for p in (clb / "results/exploitable_poker/traces").iterdir()]
+        sessions = 3 * 2 * 12 + (3 * 2 * 12 + 1) + 2 * 2 * 12 * 3                # controls, gate with the timed session, test with swap
+        assert len(folders) == sessions and all(f.endswith(("-try1", "-try2")) for f in folders), "one folder per session, named by the runner"
+        assert len(list((root / "out/controls+gate/failed_traces").iterdir())) == 2, "the two half traces are moved out"
         assert "CONTROLS: harness sound" in status and "GATE: go" in status and "told the other profile, mean of both opponents: +0.50" in status
         slim = root / "out/test/slim"
         assert referee.main([str(slim)], out=lambda *_: None) == 0, "the rehearsed learner is built to pass"

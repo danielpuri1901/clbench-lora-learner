@@ -27,7 +27,8 @@ KIND = {"naive": "all"}                                    # which LoRA shape an
 HOME, OUT = Path(os.environ.get("STAGE_HOME", "/tmp/home")), Path(os.environ.get("STAGE_OUT", "/tmp/results"))
 CLB = Path(os.environ.get("STAGE_CLB", f"/tmp/continual-learning-bench-{BENCH}"))
 APP = os.environ.get("CONTAINER_APP_NAME", "memory-arms")   # set by Azure Container Apps
-TIMES, FAILED, LOCK = [], [], threading.Lock()
+TIMES, FAILED, SKIPPED, LOCK = [], [], [], threading.Lock()
+DEADLINE = time.time() + 3600 * float(JOB.get("max_hours", 1000))   # no chain starts after this; the app still bills until it is stopped
 
 
 def session(arm, opponent, seed, config="", mode="online", trained_on=None, train_seed=None):
@@ -59,6 +60,11 @@ def plan(stage, opponents):
                 if arm in DEV_CONFIGS and config not in DEV_CONFIGS[arm]:
                     raise SystemExit(f"job.json: set configs.{arm} to the choice of 'referee.py --dev', one of {DEV_CONFIGS[arm]}")
                 chains += [with_swap(arm, opp, seed, config) for opp in opponents for seed in TEST_SEEDS]
+        elif part == "learn":                             # exploratory, after the gate stop (docs/DECISIONS.md): sd first, then the control
+            cpu += [session(arm, opp, seed) for arm in ("script", "script_other") for opp in opponents for seed in TEST_SEEDS]
+            chains += [with_swap("sd", opp, seed, JOB["configs"]["sd"]) for seed in TEST_SEEDS for opp in opponents]
+            chains += [with_swap("teach", opp, seed, JOB["configs"]["teach"])
+                       for seed in list(TEST_SEEDS)[:int(JOB.get("teach_seeds", 0))] for opp in opponents]
         elif part == "explore":
             chains += [[session(arm, "loose_aggressive", seed, JOB["configs"].get(arm, ""))] for arm in ("naive", "sd") for seed in EXPLORE_SEEDS]
         else:
@@ -118,7 +124,11 @@ def fail(*parts):
 
 def sh(command, log, **kwargs):
     with open(OUT / log, "a") as f:
-        return subprocess.run(command, stdout=f, stderr=subprocess.STDOUT, **kwargs).returncode
+        try:
+            return subprocess.run(command, stdout=f, stderr=subprocess.STDOUT, **kwargs).returncode
+        except subprocess.TimeoutExpired:                 # the child is killed; the caller sees a failed attempt
+            f.write(f"\nkilled after {kwargs.get('timeout')} s\n")
+            return -9
 
 
 def trace_file(group):
@@ -144,7 +154,7 @@ def run_session(s, port=0):
             "run", "exploitable_poker", "--schedule", schedule_id(s), "--system", "lora_online", "--run-group-id", group,
             "--system-params", json.dumps(params(s, port)), "--max-workers", "1", "--no-live-dashboard", "--no-live-server"]
         started = time.time()
-        code = sh(command, f"logs/{name(s)}.log", cwd=CLB)
+        code = sh(command, f"logs/{name(s)}.log", cwd=CLB, timeout=JOB.get("session_timeout"))
         seconds = time.time() - started
         if complete(s, group):
             if code != 0:
@@ -162,10 +172,41 @@ def run_session(s, port=0):
 
 
 def run_queue(chains, port):
-    for chain in chains:
+    for i, chain in enumerate(chains):
+        if time.time() > DEADLINE:                        # the stage's time limit: start nothing new, keep what is done
+            with LOCK:
+                SKIPPED.append(name(chain[0]))
+            continue
+        started = time.time()
         for s in chain:
             if not run_session(s, port):
+                if not healthy(port):                     # every later session would fail too: stop here and keep what is done
+                    fail(f"model server {port} is gone after {name(s)}. From model_server_{port}.log:\n{server_notes(port, tail=12)}")
                 break                                     # a frozen session is worthless without its training session
+        else:
+            if len(chain) > 1:                            # one line per learner: the rate of the stage can be read from STATUS
+                say(f"server {port}: chain {i + 1} of {len(chains)} done, {name(chain[0])}, {time.time() - started:.0f} s")
+
+
+def scripts_play_well(opponents):
+    """Exploratory stage: the card-reading script must win about what headroom.py says, or the control arm has no teacher."""
+    ok = True
+    for opp, floor in (("calling_station", 1.5), ("fit_or_fold", 0.3)):
+        if opp not in opponents:
+            continue
+        rewards = []
+        for seed in TEST_SEEDS:
+            for attempt in (1, 2):
+                try:
+                    trace = json.loads(trace_file(f"{name(session('script', opp, seed))}-try{attempt}").read_text())
+                    rewards += [o["reward"] for o in trace["instance_outcomes"]]
+                    break
+                except (OSError, ValueError):
+                    continue
+        mean = sum(rewards) / max(1, len(rewards))
+        say(f"script against {opp}: {mean:+.2f} big blinds per hand over {len(rewards)} hands (must be above {floor})")
+        ok = ok and len(rewards) > 0 and mean > floor
+    return ok
 
 
 def gpu_line():
@@ -248,16 +289,23 @@ def pack():
     traces = CLB / "results/exploitable_poker/traces"
     count = 0
     for path in traces.glob("*/run_*.json"):
+        try:                                              # a session that still runs has no whole trace yet: it is packed later
+            trace = json.loads(path.read_text())
+        except ValueError:
+            continue
+        if trace.get("status") != "completed":
+            continue
         target = OUT / "slim" / path.parent.name / path.name
         target.parent.mkdir(parents=True, exist_ok=True)
-        slim = slim_trace(json.loads(path.read_text()))
+        slim = slim_trace(trace)
         artifacts = path.parent / "artifacts" / path.stem / "artifacts.json"     # the benchmark keeps the system's numbers here
         if artifacts.exists():
             slim["system_artifacts"] = json.loads(artifacts.read_text())
         target.write_text(json.dumps(slim))
         count += 1
-    with tarfile.open(OUT / "raw_traces.tar.gz", "w:gz") as archive:
+    with tarfile.open(OUT / "raw_traces.tar.gz.part", "w:gz") as archive:
         archive.add(traces, arcname="traces")
+    os.replace(OUT / "raw_traces.tar.gz.part", OUT / "raw_traces.tar.gz")       # a copy never sees half an archive
     return count, (OUT / "raw_traces.tar.gz").stat().st_size / 1e6
 
 
@@ -328,8 +376,13 @@ def main():
         with ThreadPoolExecutor(int(JOB.get("cpu_workers", 8))) as pool:
             list(pool.map(run_session, cpu[1:]))
         say(f"controls done, {len(FAILED)} failed")
-        if set(opponents) == set(OPPONENTS) and referee("--controls") != 0:
+        parts = JOB["stage"].split("+")
+        if "controls" in parts and set(opponents) == set(OPPONENTS) and referee("--controls") != 0:
             fail("the fixed policies did not pass 'referee.py --controls'. The harness is wrong. No model session was run.")
+        if "learn" in parts and not scripts_play_well(opponents):
+            say("the script does not play as headroom.py says: the control arm 'teach' is not run. The sd arm runs.")
+            chains = [c for c in chains if c[0]["arm"] != "teach"]
+            queues = assign(chains, workers)
 
     if queues:
         first.join()
@@ -350,6 +403,11 @@ def main():
             ticks += 1
             if ticks % 15 == 0:
                 say(f"progress: {len(TIMES)} sessions done, {len(FAILED)} failed, gpu:", gpu_line())
+            if ticks % 180 == 0:                          # every hour: pack what is finished, so a copy during the run is not empty
+                try:
+                    say("hourly pack: %d slim traces, raw archive %.1f MB" % pack())
+                except Exception as why:
+                    say(f"hourly pack failed: {type(why).__name__}: {why}")
         for proc in servers:
             proc.terminate()
 
@@ -362,6 +420,8 @@ def main():
             if part in ("gate", "dev", "test"):
                 referee({"gate": "--gate", "dev": "--dev", "test": ""}[part])
     say("packed %d slim traces, raw archive %.1f MB" % pack())
+    if SKIPPED:
+        say(f"time limit of {JOB.get('max_hours')} hours reached: {len(SKIPPED)} chains were not started, the first: {SKIPPED[0]}")
     say(f"all sessions finished: {len(TIMES)} done, {len(FAILED)} failed {FAILED[:20]}")
     (OUT / ("FAILED" if FAILED else "DONE")).touch()
 

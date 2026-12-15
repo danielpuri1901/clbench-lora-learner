@@ -10,7 +10,9 @@ from pathlib import Path
 OPPONENTS = ("calling_station", "fit_or_fold")
 ORDER = ("cc", "minraise", "betonce", "none", "oracle", "oracle_other", "sd", "pg", "naive")
 SCHEDULE = re.compile(r"^(calling_station|fit_or_fold|loose_aggressive)_(\d+)_s(\d+)$")
-T975 = {11: 2.201, 15: 2.131, 19: 2.093}        # two-sided 95% Student t, by degrees of freedom
+STAGE1 = ("cc", "minraise", "betonce", "none", "oracle", "oracle_other")     # the arms of the registered stage 1
+T975 = dict(enumerate([12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131, 2.120,
+                       2.110, 2.101, 2.093], start=1))     # two-sided 95% Student t, by degrees of freedom
 
 
 def sessions(root):
@@ -56,8 +58,10 @@ def table(header, rows):
 
 def main(root):
     data = sessions(root)
-    online = {(arm, opp): by_seed for (arm, config, mode, trained, opp), by_seed in data.items()
-              if mode == "online" and opp in OPPONENTS and min(by_seed) >= 2000}
+    every_arm = {(arm, opp): {s: t for s, t in by_seed.items() if s >= 2000} for (arm, config, mode, trained, opp), by_seed in data.items()
+                 if mode == "online" and opp in OPPONENTS}
+    every_arm = {k: v for k, v in every_arm.items() if v}
+    online = {k: v for k, v in every_arm.items() if k[0] in STAGE1}
     arms = [a for a in ORDER if (a, OPPONENTS[0]) in online]
     seeds = sorted(set.intersection(*[set(v) for v in online.values()]))
     print("# Phase 2, stage 1: the gate, cross-checked\n")
@@ -154,6 +158,92 @@ def main(root):
             rows.append([f"{lo + 1} to {lo + 50}", f"{statistics.fmean(block):+.2f}", sum(count.values()),
                          *[f"{100 * count[k] / n:.0f}%" for k in "BCD"], sum(x["invalid"] for x in trace["interactions"])])
         table(["hands", "mean reward", "decisions", "B", "C", "D", "invalid actions in the session"], rows)
+
+    explore(data, every_arm, dict(zip(seeds, pair[best])), best)
+
+
+def explore(data, online, best_pair, best):
+    """Exploratory arms, run after the gate stop. Not part of the registered test."""
+    learners = [a for a in ("sd", "teach") if all((a, opp) in online for opp in OPPONENTS)]
+    if not learners:
+        return
+    frozen = collections.defaultdict(dict)        # (arm, trained_on, played) -> {train seed: trace}
+    for (arm, config, mode, trained, opp), by_seed in data.items():
+        if mode == "frozen":
+            frozen[arm, trained, opp].update({seed - 1000: trace for seed, trace in by_seed.items()})
+    print("# Exploratory run after the gate stop\n")
+    print("The registered result is the gate stop above. These arms ran afterwards, on Daniel's word, outside the registration.")
+    print("`sd` is the hindsight learner with one config fixed in advance. `teach` is the same learner with a card-reading script as its teacher.\n")
+
+    scripted = [a for a in ("script", "script_other") if all((a, opp) in online for opp in OPPONENTS)]
+    if scripted:
+        print("## 7. The scripts played directly, through the menu\n")
+        rows = []
+        for arm in scripted:
+            for opp in OPPONENTS:
+                by_seed = online[arm, opp]
+                every = [r for t in by_seed.values() for r in rewards(t, slice(0, 200))]
+                rows.append([arm, opp, len(by_seed), f"{statistics.fmean(every):+.2f}", f"{statistics.pstdev(every):.1f}"])
+        if len(scripted) == 2:
+            common = sorted(set.intersection(*[set(online[a, o]) for a in scripted for o in OPPONENTS]))
+            ideal = [statistics.fmean(statistics.fmean(rewards(online["script", o][s], slice(0, 200))) -
+                                      statistics.fmean(rewards(online["script_other", o][s], slice(0, 200))) for o in OPPONENTS) for s in common]
+            rows.append(["script minus script_other", "mean of both opponents", len(common), interval(ideal)[0], ""])
+        table(["arm", "opponent", "seeds", "mean reward, all 200 hands", "SD per hand"], rows)
+        print("`script` plays the script made for its opponent, `script_other` the one made for the other opponent.")
+        print("Their difference is what a perfect opponent-specific learner could show in the swap test.\n")
+
+    for arm in learners:
+        seeds = []
+        for seed in range(2000, 2020):            # the first seeds with every session of this arm, as the referee counts them
+            if all(seed in online[arm, o] for o in OPPONENTS) and all(seed in frozen[arm, t, p] for t in OPPONENTS for p in OPPONENTS):
+                seeds.append(seed)
+            else:
+                break
+        print(f"## {8 if arm == 'sd' else 9}. `{arm}`: {len(seeds)} seeds ({seeds[0] if seeds else '-'} to {seeds[-1] if seeds else '-'})\n")
+        if len(seeds) < 4:
+            print("Fewer than 4 complete seeds: no interval.\n")
+            continue
+        own = [statistics.fmean(statistics.fmean(rewards(online[arm, o][s])) for o in OPPONENTS) for s in seeds]
+        rows = [[f"{arm} minus {best} (best single non-learning policy), mean of both opponents, hands 101 to 200",
+                 *interval([x - best_pair[s] for x, s in zip(own, seeds)])]]
+        for other in ("none", "script"):
+            for opp in OPPONENTS:
+                if all(s in online.get((other, opp), {}) for s in seeds):
+                    rows.append([f"{arm} minus {other}, {opp}, hands 101 to 200", *interval([
+                        statistics.fmean(rewards(online[arm, opp][s])) - statistics.fmean(rewards(online[other, opp][s])) for s in seeds])])
+        cell = lambda trained, played, s: statistics.fmean(rewards(frozen[arm, trained, played][s], slice(0, 100)))
+        a, b = OPPONENTS
+        rows.append([f"{arm} swap test: frozen adapters, own opponent minus other opponent",
+                     *interval([(cell(a, a, s) + cell(b, b, s) - cell(a, b, s) - cell(b, a, s)) / 2 for s in seeds])])
+        table(["number", "mean and 95% t interval over seeds", "95% bootstrap interval over seeds"], rows)
+        table(["frozen adapter trained on", "played against", "mean reward, 100 hands"],
+              [[t, p, f"{statistics.fmean(cell(t, p, s) for s in seeds):+.2f}"] for t in OPPONENTS for p in OPPONENTS])
+        rows = []
+        for opp in OPPONENTS:
+            for lo in range(0, 200, 50):
+                mine = [r for s in seeds for r in rewards(online[arm, opp][s], slice(lo, lo + 50))]
+                base = [r for s in seeds for r in rewards(online["none", opp][s], slice(lo, lo + 50))]
+                count = collections.Counter(letter(x) for s in seeds for h, steps in hands(online[arm, opp][s]).items()
+                                            if lo < h <= lo + 50 for x in steps)
+                n = max(1, sum(count.values()))
+                rows.append([opp, f"{lo + 1} to {lo + 50}", f"{statistics.fmean(mine):+.2f}", f"{statistics.fmean(base):+.2f}",
+                             *[f"{100 * count[k] / n:.0f}%" for k in "ABCD"]])
+        table(["opponent", "hands", f"{arm} mean reward", "none mean reward, same deals", "A", "B", "C", "D"], rows)
+        invalid = sum(x["invalid"] for o in OPPONENTS for s in seeds for x in online[arm, o][s]["interactions"])
+        updates = [online[arm, o][s].get("system_artifacts") or {} for o in OPPONENTS for s in seeds]
+        print(f"Invalid actions in the {arm} training sessions: {invalid}. Updates per session: "
+              f"{statistics.fmean(u.get('updates', 0) for u in updates):.0f} on average.\n")
+        if arm == "teach":                        # the system counted how often the student picked the letter of its teacher
+            def share(traces, block=None):
+                counts = [(t.get("system_artifacts") or {}).get("teacher_agreement") or {} for t in traces]
+                pairs = [v for c in counts for k, v in c.items() if block is None or k == block]
+                return f"{100 * sum(p[0] for p in pairs) / max(1, sum(p[1] for p in pairs)):.0f}%"
+            print("Share of the student's decisions that are the script's letter. The target puts 90% on that letter.\n")
+            table(["opponent", *[f"hands {lo + 1} to {lo + 50}" for lo in range(0, 200, 50)]],
+                  [[opp, *[share([online[arm, opp][s] for s in seeds], str(lo + 1)) for lo in range(0, 200, 50)]] for opp in OPPONENTS])
+            table(["frozen adapter trained on", "played against", "share equal to the script for the played opponent"],
+                  [[t, p, share([frozen[arm, t, p][s] for s in seeds])] for t in OPPONENTS for p in OPPONENTS])
 
 
 if __name__ == "__main__":

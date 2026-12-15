@@ -1,7 +1,8 @@
 """One model with one LoRA adapter, for the second attempt (docs/design.md, sections 4 and 5).
 
 POST /score   {"messages", "letters", "adapter", "tag"}  -> {"logp": {letter: log probability over the offered letters}}
-POST /learn   {"rule": "sd" | "pg" | "naive", "decisions", "result", "reward", "seat", "transcript"} -> {"loss_before", "loss_after", "n"}
+POST /learn   {"rule": "sd" | "pg" | "naive" | "teach", "decisions", "result", "reward", "seat", "transcript"} -> {"loss_before", "loss_after", "n"}
+              "teach" is the sd update with the target given by the caller for each decision (exploratory control arm)
 POST /reset   {"rule", "lr", "replay_m", "seed", "tag"}   adapter back to its start state, new optimizer, empty replay buffer
 POST /expect  {"tag"}                                   409 unless the adapter in memory belongs to that training session
 GET  /health
@@ -25,8 +26,8 @@ FAKE = "--fake" in sys.argv
 MODEL = option("--model", "Qwen/Qwen3-4B-Instruct-2507")
 TARGETS = {"down_proj": ["down_proj"],                                              # as in ASCENT, for sd and pg
            "all": ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]}[option("--targets", "down_proj")]
-STEPS = {"sd": 2, "pg": 2, "naive": 3}                 # optimizer steps after one hand
-LR = {"sd": 1.5e-4, "pg": 1e-5, "naive": 1e-4}         # used when /reset names no learning rate
+STEPS = {"sd": 2, "pg": 2, "naive": 3, "teach": 2}     # optimizer steps after one hand
+LR = {"sd": 1.5e-4, "pg": 1e-5, "naive": 1e-4, "teach": 1.5e-4}     # used when /reset names no learning rate
 REPLAY_HANDS = 50                                      # a stored decision is replayed for at most this many later hands
 KL_TO_BASE = 0.1                                       # pg: weight of KL(base policy || student policy)
 TRAIN_TOKENS = 2000                                    # naive: only the last 2,000 tokens of a hand are trained on
@@ -151,11 +152,16 @@ def learn(body):
         return {"loss_before": 1.0, "loss_after": 0.9, "n": len(body["decisions"]), "echo": {
             "rule": rule, "decisions": len(body["decisions"]), "reward": body["reward"], "seat": body["seat"],
             "result_has_later_hand": "auto-resolved" in body["result"], "transcript_turns": len(body["transcript"]),
+            "targets": [d.get("target") for d in body["decisions"]],
             "first_decision_turns": len(body["decisions"][0]["messages"]), "second_decision_turns": len(body["decisions"][-1]["messages"])}}
     if rule == "sd":                                   # the frozen model sees how the hand ended and gives the target
         review = {"role": "user", "content": REVIEW.format(result=body["result"])}
         new = [{"messages": d["messages"], "letters": d["letters"], "hand": S["hand"],
                 "q": letter_logp([review] + d["messages"], d["letters"], adapter=False).exp()} for d in body["decisions"]]
+        return train(new, loss_sd)
+    if rule == "teach":                                # the same update; the caller's script gives the target
+        new = [{"messages": d["messages"], "letters": d["letters"], "hand": S["hand"],
+                "q": torch.tensor(d["target"], dtype=torch.float32, device="cuda")} for d in body["decisions"]]
         return train(new, loss_sd)
     if rule == "pg":                                   # reward minus the seat's running mean, clipped
         total, count = S["seat"].get(body["seat"], (0.0, 0))

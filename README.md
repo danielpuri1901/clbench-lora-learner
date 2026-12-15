@@ -22,12 +22,12 @@ The code of the first attempt is at commit `5b5283a`. The files at the head of `
 | `docs/design.md` | The pre-registration: hypothesis, arms, seeds, the one number and its pass rule |
 | `referee.py` | The frozen script that turns traces into the verdict. `python3 -I referee.py --self-check` |
 | `model_server.py` | The model with one LoRA adapter. It scores a menu of actions and runs the three update rules. HTTP calls: `/score`, `/learn`, `/reset`, `/expect` |
-| `lora_online/` | The benchmark system with nine arms. Copy it to `src/systems/lora_online/` in the benchmark |
+| `lora_online/` | The benchmark system: nine registered arms and three exploratory ones (`teach`, `script`, `script_other`). `scripts.py` holds two card-reading scripts, one for each opponent. Copy the folder to `src/systems/lora_online/` in the benchmark |
 | `run_stage.py`, `job.json`, `run_on_gpu.sh` | Run one stage of the design in a GPU container and serve the results over HTTP. `python3 run_stage.py --dry-run` prints the plan |
 | `fetch_results.py` | Copies the served results to a local folder before the container is stopped |
 | `test_system.py` | Checks of the system, the plan, the copier and the contract with the referee, against a fake model server |
 | `headroom.py` | A stand-alone model of the game. It shows what simple policies win against the two opponents (`results-tables/headroom.md`) |
-| `phase2_tables.py` | Tables from the second attempt's slim traces, by a code path that shares nothing with the referee (`results-tables/phase2-stage1.md`) |
+| `phase2_tables.py` | Tables from the second attempt's slim traces, by a code path that shares nothing with the referee (`results-tables/phase2-stage1.md`). It also holds the tables of the exploratory run |
 | `review_tables.py` | Computes the tables of the process review from the first attempt's local traces |
 | `build_notebook.py`, `notebooks/` | Kaggle tooling of the first attempt. Not used by the second attempt |
 
@@ -43,7 +43,14 @@ A review on 2026-12-15 found that several verdicts in this file do not hold. See
 
 A second attempt is designed in [`docs/design.md`](docs/design.md).
 Its first stage ran on 2026-12-15 and its registered gate said stop: Qwen3-4B, told about its opponent, does not beat the best single fixed policy (-0.04 big blinds per hand, 95% interval -0.25 to +0.18, 20 seeds).
-The learner itself has not been tested yet. See `docs/STATE.md` and `results-tables/phase2-stage1.md`.
+That gate stop is the registered result of the second attempt. See `results-tables/phase2-stage1.md`.
+
+After the gate stop Daniel chose to run the learner on the same model anyway.
+This run is exploratory. It is outside the registration, and nothing it shows is a registered result.
+It has one learner arm (`sd`, one config fixed in advance, 12 seeds) and one control arm (`teach`, 6 seeds).
+The control arm is the same learner, but its training target comes from a card-reading script that is known to win.
+It answers one question: when the learner does not improve, is the target weak or the update?
+The rules of the run are the newest entry of [`docs/DECISIONS.md`](docs/DECISIONS.md). The run is prepared and has not started. See `docs/STATE.md`.
 
 ## Results
 

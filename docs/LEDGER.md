@@ -2,6 +2,13 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-15] prep | Exploratory stage `learn` prepared: `sd` on 12 seeds and a perfect-teacher control on 6
+What: new arms `teach`, `script`, `script_other` in `lora_online/` with the two scripts in `lora_online/scripts.py`; update rule `teach` in `model_server.py`; stage `learn` in `run_stage.py` with a time limit, a session timeout, an hourly pack and a check of the scripts' winnings; exploratory tables in `phase2_tables.py`; `job.json` holds the stage. `referee.py` is unchanged.
+Why: Daniel chose the exploratory learner run and skipped the plan B gate (relayed by the main session). The rules are in DECISIONS, written before any session of the run.
+Checks, all on this Mac without a model: `headroom.py` with the shared scripts reproduces `results-tables/headroom.md` exactly. The card parser read all 24,793 decisions of 41 stage 1 raw traces (every sixth trace), with no error. `python3 test_system.py --rehearse` plays the stage with a stand-in benchmark and a fake model server, then runs the unchanged referee on stage 1 and the stage together, then the tables. `phase2_tables.py` on the real stage 1 data still prints the committed table.
+Cost: none. Projection for the run: about 9.1 A100 hours, about 42 EUR; cap 50 EUR.
+Next: the main session reads the credit and starts `memory-arms`. Results go to `results/phase2/explore01`.
+
 ## [2026-12-15] run | Stage controls+gate, plan A: 241 sessions, 0 failed, gate verdict STOP
 What: app `memory-arms`, commit 92b43a1, started 13:06:08 UTC, all sessions finished 15:09:55, stopped by the main session at about 15:13. Copied to `results/phase2/stage01` (241 slim traces, raw archive 20.6 MB, logs).
 Result: `referee.py --controls` exit 0. `referee.py --gate` exit 1: oracle minus best single non-learning policy (betonce), mean of both opponents, -0.04 [-0.25, +0.18]. Outputs in `results-tables/phase2-stage1-referee.txt`, cross-check and action tables in `results-tables/phase2-stage1.md`, hashes in `results-tables/phase2-stage1-evidence.sha256`.

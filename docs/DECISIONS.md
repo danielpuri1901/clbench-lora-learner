@@ -2,6 +2,74 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-15] Exploratory learner run on the 4B model with a perfect-teacher control. Outside the registration
+**Status of this run.**
+Daniel chose way 3 of the entry below and skipped the plan B gate (his words, relayed by the main session: "alright lets do it").
+The registered result stays what it is: the gate stopped plan A.
+Every number of this run is exploratory, whatever the referee prints.
+Reason: the registration required the gate to pass and a dev stage to choose the config, and neither holds here.
+All choices below were fixed before any session of this run existed.
+
+**1. One `sd` config: `lr1.5e-4_m8`.**
+Learning rate 1.5e-4, 2 steps per hand, 8 replayed decisions from the last 50 hands.
+It is the rate of the source method (ASCENT) with the replay of the design, and it is the only config that has run on the GPU.
+There is no credit for a dev stage.
+What was known when it was chosen: the one timed session (seed 999, calling station, +2.0 per hand).
+Seed 999 is not a reported seed, and no `sd` session on a reported seed existed.
+The write-up must still say that the config was picked after one session of it was seen to do well.
+
+**2. Seeds.**
+2000 to 2011 against both opponents: the first 12 test seeds.
+These are the deals that `none`, `oracle` and the fixed policies played in stage 1, so every comparison is paired.
+The swap test uses seeds 3000 to 3011 with 100 frozen hands per cell, as registered.
+
+**3. The control arm `teach`: the same learner with a perfect teacher.**
+It shares everything with `sd`: the menu, the adapter (LoRA rank 16 on `down_proj`), the rate, the steps, the replay, the loss and the server code.
+One thing differs: where the target comes from.
+`sd` takes the target from the frozen model's hindsight pass.
+`teach` takes it from a card-reading script for its opponent: 0.9 on the script's letter, the rest spread evenly over the other offered letters.
+The student still acts by sampling its own policy. The script only labels the states the student reaches.
+The scripts live in `lora_online/scripts.py`, and `headroom.py` plays the same functions:
+- Calling station: the big bet when the sampled chance to win at the showdown is above 50%, else check or call. Simulated: +4.35 per hand.
+- Fit or fold: raise the button before the flop, one small flop bet, then give up. The big bet with top pair or better. Simulated: +0.70 per hand.
+
+A script reads the hole cards and the board from the prompt. It uses nothing that the model does not see.
+What the arm answers: if `teach` comes to play like its script and `sd` does not improve, the weak part is the hindsight target.
+If `teach` fails too, the update path (rate, steps, adapter, 200 hands) cannot carry even a good target.
+Two fixed arms run on the CPU with 12 seeds each: `script` (the script made for the opponent) and `script_other` (the script made for the other opponent).
+They give the control arm's ceiling through the menu and the ideal value of the swap test (simulated: about +1.0).
+Runner check: `script` must score above +1.5 against the calling station and above +0.3 against fit or fold. If not, the teacher is wrong: `teach` is not run, `sd` still runs.
+
+**4. What is cut, and why.**
+Cap for this stage: 50 EUR (Daniel, relayed). `sd` has priority and runs first, in full.
+`teach` runs on 6 seeds (2000 to 2005), not 12. It keeps both opponents and its swap test.
+The numbers behind the cut: one `sd` session alone on the GPU took 1041 s against the calling station.
+Against fit or fold the estimate is 660 s, because 39% of its hands end before the system decides. Two frozen sessions take about 140 s.
+So `sd` in full is about 6.1 A100 hours, and each `teach` seed is about 0.48 hours.
+With 6 `teach` seeds the stage is about 9.1 hours of sessions, about 42 EUR with start, copy and stop. A run 12% slower costs about 46 EUR.
+With 12 `teach` seeds it would be about 12 hours and 54 EUR, over the cap.
+Seeds were cut, not an opponent or the swap, because the control must be able to show opponent-specific play.
+One model server runs one session at a time.
+A second server would not be faster (one training session already keeps the GPU 86 to 98% busy), and time and memory are measured for one server only.
+So no two training sessions share the GPU: about 29 GB of 80 GB are in use.
+
+**5. What is computed, and by which script.**
+- `python3 -I referee.py results/phase2`, unedited (SHA-256 `fd3657cf477817255b1d90fd85b7155ed84a6fdeee78ec4f20632906ec27abd7`). The pass rule can be applied as written: the folder then holds the fixed policies and `none` from stage 1 and `sd` with its swap sessions from this run, on the same deals. Its verdict and its exit code are reported with the word "exploratory".
+- `python3 -I phase2_tables.py results/phase2 > results-tables/phase2-explore.md`. This is not the referee. It is a second code path that shares no code with it. For `sd` it recomputes the referee's three numbers. For `teach`, which the referee does not judge, it computes the same three numbers on 6 seeds, the difference to `script`, and the share of decisions equal to the script's letter per 50 hands. For both arms it shows the reward per block of 50 hands beside `none` on the same deals. The script was written before any data of this run existed and was exercised on stand-in data in the rehearsal.
+- Any number looked at after these two is post hoc and is labelled so.
+
+**6. Where the results go.**
+`results/phase2/explore01` (git-ignored), beside `stage01`.
+No arm, opponent and seed repeats: stage 1 holds no `sd` session on a seed from 2000 on.
+
+**7. Stop rules.**
+- Fail fast, as before: the first CPU session, the model server's self-test, and a model server that is gone after a failed session each stop the stage with a `FAILED:` line. The runner then packs what finished and waits.
+- A session that fails twice is skipped together with its swap sessions. The stage goes on.
+- A session is killed after 3600 s, three times the longest one measured.
+- No new learner starts later than 10 hours after the start line (`max_hours` in `job.json`). The stage then packs and ends with `DONE`. The cut falls on the last `teach` seeds.
+- Every hour the runner packs the finished traces, so a copy during the run is not empty.
+- For the main session: no `DONE` and no `FAILED` file 10 hours 45 minutes after the start line means the run is stuck. Copy, then stop. At 11.1 hours the cost reaches 50 EUR.
+
 ## [2026-12-15] The gate stopped plan A. Plan B's gate fits the credit, its learner stages do not
 **Gate result, plan A (Qwen3-4B, float32, 20 seeds).** `referee.py --gate` exit 1: `oracle` minus the best single non-learning policy (`betonce`), mean of both opponents, is -0.04 with a 95% interval of [-0.25, +0.18]. Not above zero: stop.
 A second code path (`phase2_tables.py`, `results-tables/phase2-stage1.md`) gives the same numbers. `referee.py --controls` exit 0.

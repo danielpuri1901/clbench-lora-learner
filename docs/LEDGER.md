@@ -2,6 +2,13 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-15] design | Amendment 1: the pass rule compares with one fixed policy for both opponents
+What: `headroom.py` plays simple policies against a model of the two opponents with the registered menu (`results-tables/headroom.md`). `referee.py`, `docs/design.md` and the stage plan changed. New diagnostic arm `oracle_other`. Also added `test_system.py --rehearse`, which plays whole stages through the runner with a stand-in benchmark.
+Result: against fit or fold the best fixed policy wins +0.48 and the best play found +0.70, so the first rule (beat the best fixed policy against each opponent, gate at +1.1) could not be met by anyone. One card-reading policy wins +1.6 to +2.4 over both opponents. The swap test is now the condition that shows learning of the opponent; two specialists differ by 1.0 there.
+Why: found while preparing stage 0, before any GPU measurement. The decision entry holds the old rule and both referee hashes.
+Cost: 0 EUR.
+Next: main session starts `memory-arms`; stage `controls+gate`.
+
 ## [2026-12-15] build | Phase 2 code committed; a prior poker attempt added to the novelty report
 What: `model_server.py` (menu scores, three update rules, replay, teacher pass, start-up self-test), `lora_online/system.py` (eight arms, frozen mode), `run_stage.py` with `job.json` (stages, workers, slim traces, raw archive), `fetch_results.py`, `test_system.py`. The novelty report now lists `sr-networks/clbench-verifiers`: GRPO on Qwen3.5-2B before the run, for notepad use on the poker task, gain not separable from zero (their README: -0.28, 95% interval -0.82 to +0.27).
 Result: `python3 test_system.py` passes and was seen failing on two planted faults. `referee.py` is unchanged (same SHA-256). Nothing has run on a GPU or inside the benchmark.

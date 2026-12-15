@@ -2,6 +2,28 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-15] Amendment 1 to the pre-registration: one fixed policy for both opponents (before any GPU measurement)
+**What was wrong.** The registered rule asked the learner to beat the best fixed policy against each opponent separately, and the gate asked the told model to be 1.1 big blinds per hand above it against each.
+`headroom.py` plays simple policies against a model of the two opponents with the registered menu (`results-tables/headroom.md`).
+Against fit or fold the fixed policy "bet once" already wins +0.47, and the best policy found wins +0.70.
+So nobody can be 1.1 above the best fixed policy there, and a gap of 0.22 is too small to rest a test on.
+The gate would have stopped every model, with the wrong label "capability floor".
+**Cause.** The rule let the comparator know its opponent. "Bet once" is the exploit of fit or fold written as a script. A non-learning policy does not know whom it plays.
+The planning value for the noise (14) also came from the first attempt's bet sizes, not from the menu.
+**Change.**
+1. The number: `sd` minus the best single non-learning policy, both as the mean over the two opponents. Interval above zero.
+2. The swap test stays as it was. It is now the condition that shows learning of the opponent.
+3. New: `sd` must not be clearly worse than `none` against either opponent (the 95% interval of the difference must not lie wholly below zero).
+4. Gate: the interval of `oracle` minus the best single non-learning policy, mean of both opponents, is above zero.
+5. New diagnostic arm at stage 1: `oracle_other`, the model told about the other opponent. Reported, does not decide.
+6. Sample size section: planning values from the simulation.
+**What did not change.** Hypothesis in substance, opponents, menu, learner and comparator arms, update rules, hands, seeds, counted hands, the controls, plan B.
+**State of knowledge at the time.** No session had run on a GPU or in the benchmark. The simulation uses no model.
+**Old rule, for the record.** PASS: interval above zero against `calling_station`, and against `fit_or_fold`, each versus that opponent's best policy of `cc`, `minraise`, `betonce`, `none`; and the swap test above zero. Gate: `oracle` minus that opponent's best policy at least 1.1 on both. Referee SHA-256 before: `c1cd3673d1b44cde1673be8c2ec2a8367feedd8e73da9d9f1ad4c6c5841eae66`.
+**Referee SHA-256 after:** `9f800a196dd3dbcd5fee8377212dadecfae5fd5d65797fe5ed32e722e409b563`. `python3 -I referee.py --self-check` passes.
+Known weakness of the amended rule: condition 1 can be met by generic good play (bet good hands against everybody). Only the swap test separates that from learning the opponent.
+This amendment changes the rule that Daniel approved. The main session was told before the first start.
+
 ## [2026-12-15] How phase 2 is run (no change to the registration)
 - One system, `lora_online`, runs all eight arms. The benchmark finds a system by its folder name, so the fixed policies are arms of the same system.
 - The swap test of a training session runs right after it, on the same model server, with the adapter still in memory. Adapters are not saved. The server refuses a frozen session whose tag does not match the adapter it holds.

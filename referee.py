@@ -1,4 +1,5 @@
 """Referee for the second attempt. It turns recorded benchmark traces into the verdict. Frozen by docs/design.md.
+Pass rule as amended on 2026-12-15, before any GPU measurement (docs/DECISIONS.md, amendment 1).
 
     python3 -I referee.py results/phase2            confirmatory verdict   exit 0 PASS, 1 FAIL, 2 INVALID
     python3 -I referee.py results/phase2 --controls fixed policies only    exit 0 harness sound, 2 INVALID
@@ -15,7 +16,8 @@ import collections, json, math, re, statistics, sys
 from pathlib import Path
 
 OPPONENTS = ("calling_station", "fit_or_fold")
-FIXED = ("cc", "minraise", "betonce", "none")     # the non-learning policies a learner must beat ("none" is the model without memory)
+FIXED = ("cc", "minraise", "betonce", "none")     # the non-learning policies ("none" is the model without memory). A learner must
+                                                  # beat the best single one of them, played against both opponents
 LEARNERS = ("sd", "pg", "naive")                  # "sd" alone decides the exit code
 PRIMARY = "sd"
 HANDS, WINDOW = 200, slice(100, 200)              # an online session, and the hands that count (the second half)
@@ -24,7 +26,6 @@ TEST_SEEDS = range(2000, 2020)                    # seeds used are the first n o
 DEV_SEEDS = range(1000, 1005)
 EVAL_SEED_SHIFT = 1000                            # the adapter trained on seed s is evaluated on seed s + 1000
 MIN_SEEDS = 12
-GATE_MARGIN = 1.1                                 # big blinds per hand: the smallest effect 20 seeds can detect (docs/design.md)
 COLLAPSE_SHARE = 0.95
 SCHEDULE = re.compile(r"^(calling_station|fit_or_fold)_(\d+)_s(\d+)$")
 T95 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110,
@@ -100,14 +101,24 @@ def seeds_with(sessions, arms, need_swap=()):
     return used
 
 
-def best_fixed(sessions, opponent, seeds):
-    means = {arm: statistics.fmean(window_mean(online(sessions, arm, opponent, s)) for s in seeds) for arm in FIXED}
+def pair_mean(sessions, arm, seed):
+    """Mean reward on counted hands over the two opponents, for one seed."""
+    return statistics.fmean(window_mean(online(sessions, arm, opp, seed)) for opp in OPPONENTS)
+
+
+def best_fixed(sessions, seeds):
+    """The best single non-learning policy. It does not know its opponent, so it is one policy for both."""
+    means = {arm: statistics.fmean(pair_mean(sessions, arm, s) for s in seeds) for arm in FIXED}
     return max(means, key=means.get), means
 
 
-def versus_best(sessions, arm, opponent, seeds):
-    best, _ = best_fixed(sessions, opponent, seeds)
-    return interval([window_mean(online(sessions, arm, opponent, s)) - window_mean(online(sessions, best, opponent, s)) for s in seeds])
+def versus_best(sessions, arm, seeds):
+    best, _ = best_fixed(sessions, seeds)
+    return interval([pair_mean(sessions, arm, s) - pair_mean(sessions, best, s) for s in seeds])
+
+
+def versus_none(sessions, arm, opponent, seeds):
+    return interval([window_mean(online(sessions, arm, opponent, s)) - window_mean(online(sessions, "none", opponent, s)) for s in seeds])
 
 
 def specificity(sessions, arm, seeds):
@@ -131,16 +142,21 @@ def fmt(triple):
 
 
 def judge(sessions, arm, seeds, out):
-    delta = {opp: versus_best(sessions, arm, opp, seeds) for opp in OPPONENTS}
+    delta = versus_best(sessions, arm, seeds)
+    memory = {opp: versus_none(sessions, arm, opp, seeds) for opp in OPPONENTS}
     spec = specificity(sessions, arm, seeds)
     shares = {opp: profile(sessions, arm, opp, seeds) for opp in OPPONENTS}
-    better = all(delta[opp][1] > 0 for opp in OPPONENTS)
-    specific = spec[1] > 0
+    better = delta[1] > 0                                           # beats every single fixed behaviour over the two opponents
+    specific = spec[1] > 0                                          # what an adapter learned is specific to its opponent
+    harmless = all(memory[opp][2] >= 0 for opp in OPPONENTS)        # against neither opponent significantly worse than no memory
     collapsed = all(max(shares[opp].values(), default=0) >= COLLAPSE_SHARE for opp in OPPONENTS)
-    label = ("PASS" if better and specific else "collapse" if collapsed else "better but not specific" if better
-             else "specific but not better" if specific else "no learning detected")
+    label = ("PASS" if better and specific and harmless else "collapse" if collapsed
+             else "worse than no memory against one opponent" if better and specific
+             else "better but not specific" if better else "specific but not better" if specific else "no learning detected")
+    out(f"  {arm} minus best single non-learning policy, mean of both opponents: {fmt(delta)} big blinds per hand, "
+        f"hands {WINDOW.start + 1} to {WINDOW.stop}")
     for opp in OPPONENTS:
-        out(f"  {arm} minus best fixed, {opp}: {fmt(delta[opp])} big blinds per hand, hands {WINDOW.start + 1} to {WINDOW.stop}")
+        out(f"  {arm} minus none, {opp}: {fmt(memory[opp])} big blinds per hand")
         out(f"  {arm} actions, {opp}: " + ", ".join(f"{k} {v:.0%}" for k, v in sorted(shares[opp].items())))
     out(f"  {arm} swap test (own opponent minus other opponent): {fmt(spec)} big blinds per hand, {EVAL_HANDS} frozen hands per cell")
     out(f"  {arm} verdict: {label}")
@@ -171,8 +187,10 @@ def confirm(root, out=print):
         raise Invalid(f"the primary arm ran with more than one config on the test seeds: {sorted(configs)}")
     out(f"seeds {seeds[0]} to {seeds[-1]} ({len(seeds)} sessions per arm and opponent, {len(seeds) * (WINDOW.stop - WINDOW.start)} counted hands each)")
     for opp in OPPONENTS:
-        best, means = best_fixed(sessions, opp, seeds)
-        out(f"  fixed policies, {opp}: " + ", ".join(f"{a} {m:+.2f}" for a, m in means.items()) + f" -> best: {best}")
+        out(f"  non-learning policies, {opp}: " + ", ".join(
+            f"{a} {statistics.fmean(window_mean(online(sessions, a, opp, s)) for s in seeds):+.2f}" for a in FIXED))
+    best, means = best_fixed(sessions, seeds)
+    out("  non-learning policies, mean of both opponents: " + ", ".join(f"{a} {m:+.2f}" for a, m in means.items()) + f" -> best: {best}")
     label = judge(sessions, PRIMARY, seeds, out)
     for arm in LEARNERS:                               # the other learners are reported and do not change the exit code
         if arm == PRIMARY:
@@ -189,17 +207,30 @@ def confirm(root, out=print):
     return 0 if label == "PASS" else 1
 
 
+def told_swap(sessions, seeds):
+    """How much the right description is worth: the model told about its opponent minus the model told about the other one."""
+    return interval([statistics.fmean(window_mean(online(sessions, "oracle", opp, s)) - window_mean(online(sessions, "oracle_other", opp, s))
+                                      for opp in OPPONENTS) for s in seeds])
+
+
 def gate(root, out=print):
     sessions = load(root)
     controls(root, lambda *_: None, sessions)
     seeds = seeds_with(sessions, FIXED + ("oracle",))
-    ok = True
+    best, means = best_fixed(sessions, seeds)
+    d = versus_best(sessions, "oracle", seeds)
+    out("  non-learning policies, mean of both opponents: " + ", ".join(f"{a} {m:+.2f}" for a, m in means.items()) + f" -> best: {best}")
     for opp in OPPONENTS:
-        d = versus_best(sessions, "oracle", opp, seeds)
-        ok = ok and d[0] >= GATE_MARGIN
-        out(f"  oracle minus best fixed, {opp}: {fmt(d)} big blinds per hand, {len(seeds)} seeds (gate: mean >= {GATE_MARGIN})")
-    out(f"GATE: {'go' if ok else 'stop'}")
-    return 0 if ok else 1
+        out(f"  oracle minus none, {opp}: {fmt(versus_none(sessions, 'oracle', opp, seeds))} big blinds per hand")
+    out(f"  oracle minus best single non-learning policy, mean of both opponents: {fmt(d)} big blinds per hand, {len(seeds)} seeds "
+        "(gate: interval above zero)")
+    try:                                               # reported, not part of the gate: a scale for the swap test
+        out(f"  told the right profile minus told the other profile, mean of both opponents: "
+            f"{fmt(told_swap(sessions, seeds_with(sessions, ('oracle', 'oracle_other'))))} big blinds per hand")
+    except Invalid as why:
+        out(f"  told the right profile minus told the other profile: not measured ({why})")
+    out(f"GATE: {'go' if d[1] > 0 else 'stop'}")
+    return 0 if d[1] > 0 else 1
 
 
 def dev(root, out=print):
@@ -239,10 +270,12 @@ def self_check():
             for seed in TEST_SEEDS:
                 rng = random.Random(f"{opponent}{seed}")
                 luck = [rng.gauss(0, 6) for _ in range(HANDS)]                  # card luck, shared by all arms on the same deals
-                for arm, edge in (("cc", cc_edge), ("minraise", 0.4), ("betonce", 0.2), ("none", -1.0), ("oracle", oracle_edge)):
+                for arm, edge in (("cc", cc_edge), ("minraise", 0.4), ("betonce", 0.2), ("none", -1.0), ("oracle", oracle_edge),
+                                  ("oracle_other", oracle_edge - 1.0)):
                     if (arm, seed) != skip:
                         write(root, arm, opponent, seed, [x + edge + rng.gauss(0, 2) for x in luck])
-                learner = [x + (learner_edge if i >= 100 else 0) + rng.gauss(0, 2) for i, x in enumerate(luck)]
+                mine = learner_edge[opponent] if isinstance(learner_edge, dict) else learner_edge
+                learner = [x + (mine if i >= 100 else 0) + rng.gauss(0, 2) for i, x in enumerate(luck)]
                 write(root, "sd", opponent, seed, learner if learner_edge else [x for x in luck], "RAISE" if learner_edge else "CHECK")
                 for played in OPPONENTS:
                     edge = own_edge if played == opponent else 0.0
@@ -263,9 +296,17 @@ def self_check():
                 confirm(root, lines.append)
                 assert any("verdict: collapse" in line for line in lines), "the collapse case must be labelled a collapse"
             if want == 0:
-                assert main([root, "--gate"], out=quiet) == 0
+                lines = []
+                assert gate(root, lines.append) == 0 and any("told the other profile, mean of both opponents: +1.0" in line for line in lines)
+    labels = (("better but not specific", dict(learner_edge=3.0, own_edge=0.0)), ("specific but not better", dict(learner_edge=0.3, own_edge=3.0)),
+              ("worse than no memory against one opponent", dict(learner_edge={"calling_station": 8.0, "fit_or_fold": -3.0}, own_edge=3.0)))
+    for label, kwargs in labels:                                                 # every way to fail has its own label
+        with tempfile.TemporaryDirectory() as root:
+            world(root, **kwargs)
+            lines = []
+            assert confirm(root, lines.append) == 1 and any(f"sd verdict: {label}" in line for line in lines), f"expected the label {label!r}"
     with tempfile.TemporaryDirectory() as root:                                  # the gate must stop when the told model is no better
-        world(root, learner_edge=3.0, own_edge=3.0, oracle_edge=0.5)
+        world(root, learner_edge=3.0, own_edge=3.0, oracle_edge=0.3)
         assert main([root, "--gate"], out=quiet) == 1 and main([root, "--controls"], out=quiet) == 0
     with tempfile.TemporaryDirectory() as root:                                  # a harness whose check-or-call policy wins must be refused
         world(root, learner_edge=3.0, own_edge=3.0, cc_edge=1.0)

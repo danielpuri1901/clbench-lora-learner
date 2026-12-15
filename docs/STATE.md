@@ -15,14 +15,15 @@ Next launch: app `memory-arms`, `job.json` stage `controls+gate`.
 - `docs/process-review.md`: the first attempt's update predicted the environment's text and had no reward term. The LoRA arm became the fixed policy "always check or call". All runs replayed the same 30 deals. The no-memory loss against the calling station was card luck.
 - `docs/research/`: recommend hindsight self-distillation into a LoRA adapter with replay (ASCENT 2610.05303, CLaaS 2606.05559). Prior work on the benchmark: Learner Labs (weights, closed model, no poker) and `sr-networks/clbench-verifiers` (GRPO before the run for notepad use on poker, gain not separable from zero).
 - `docs/design.md`: the pre-registration. `referee.py`: frozen, SHA-256 in `docs/DECISIONS.md`, self-check passes.
+- Amendment 1 (2026-12-15, before any GPU run): `headroom.py` showed the first pass rule could not be met against fit or fold (best fixed policy +0.48, best play found +0.70). The rule now compares with one fixed policy for both opponents. See `docs/DECISIONS.md`.
 
 ## The test in one paragraph
 Qwen3-4B, bf16, picks from a menu of actions by next-token scores. Arm `sd` trains a LoRA adapter after each hand toward the frozen model's hindsight choice.
-Number: `sd` minus the best non-learning policy (`cc`, `minraise`, `betonce`, `none`), big blinds per hand, hands 101 to 200, 20 seeds, 95% interval.
-PASS: interval above zero against `calling_station` and `fit_or_fold`, and the swap test above zero.
+Number: `sd` minus the best single non-learning policy (`cc`, `minraise`, `betonce`, `none`), mean over both opponents, big blinds per hand, hands 101 to 200, 20 seeds, 95% interval.
+PASS: that interval above zero, the swap test above zero, and `sd` not clearly worse than `none` against either opponent.
 
 ## Next (phase 2)
-1. Start `memory-arms` with stage `controls+gate`: fixed policies, `referee.py --controls`, then `none` and `oracle`, then `referee.py --gate`.
+1. Start `memory-arms` with stage `controls+gate`: fixed policies, `referee.py --controls`, then `none`, `oracle`, `oracle_other`, then `referee.py --gate`.
 2. Copy: `python3 -I fetch_results.py <app url> results/phase2/stage01`. Then stop the app. Run the referee on the copy.
 3. On go: `job.json` stage `dev`, start, copy, stop, `referee.py results/phase2 --dev`, put the chosen configs in `job.json`.
 4. Stage `test` (it includes the swap test), copy, stop, `python3 -I referee.py results/phase2`. Tables, `WRITEUP.md`.
@@ -35,7 +36,7 @@ A line that starts with `FAILED:` means the run stopped early. The app bills unt
 
 ## Caps
 - Phase 2 wall clock: 30 hours from 2026-12-15 12:55 CET.
-- Money: Azure trial credit about 146 EUR on 2026-12-15. Floor 20 EUR. Plan A estimate 89 EUR, plan B 107 EUR. The main session reads the credit before each start.
+- Money: Azure trial credit about 146 EUR on 2026-12-15. Floor 20 EUR. Plan A estimate 92 EUR, plan B 107 EUR. The main session reads the credit before each start.
 
 ## Azure state
 Resource group `rg-danielpuri1901-4976`, Sweden Central. Environment `managedEnvironment-rgdanielpuri190-885e` with an A100 profile; quota 2 A100 and 2 T4.

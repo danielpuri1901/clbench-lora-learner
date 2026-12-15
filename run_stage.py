@@ -48,7 +48,7 @@ def plan(stage, opponents):
         if part == "controls":
             cpu += [session(arm, opp, seed) for arm in FIXED for opp in opponents for seed in TEST_SEEDS]
         elif part == "gate":
-            chains += [[session(arm, opp, seed)] for arm in ("none", "oracle") for opp in opponents for seed in TEST_SEEDS]
+            chains += [[session(arm, opp, seed)] for arm in ("none", "oracle", "oracle_other") for opp in opponents for seed in TEST_SEEDS]
             chains += [[session("sd", opponents[0], TIMING_SEED, DEV_CONFIGS["sd"][1])]]      # times one learner session
         elif part == "dev":
             chains += [[session(arm, opp, seed, config)] for arm, configs in DEV_CONFIGS.items() for config in configs

@@ -121,6 +121,10 @@ def test_model_arms(System, mod):
     oracle.respond(query(FREE))
     users = [m["content"] for m in oracle.messages if m["role"] == "user"]
     assert users[0].startswith(mod.ORACLE["fit_or_fold"]) and "Opponent profile" not in users[1]
+    other = System(arm="oracle_other", opponent="fit_or_fold", seed=2000, url=URL)
+    other.reset()
+    other.respond(query(BET))
+    assert other.messages[0]["content"].startswith(mod.ORACLE["calling_station"]), "oracle_other is told about the other opponent"
     assert users[0].endswith("Options:\nA. FOLD\nB. CALL (5 chips)\nC. RAISE to 20\nD. RAISE to 30\nAnswer with one letter.")
     assert [m["content"] in "ABCD" for m in oracle.messages if m["role"] == "assistant"] == [True, True]
 
@@ -169,7 +173,7 @@ def test_plan_and_contract(mod):
     assert list(stage.TEST_SEEDS) == list(referee.TEST_SEEDS) and list(stage.DEV_SEEDS) == list(referee.DEV_SEEDS)
     assert set(stage.FIXED) | {"none"} == set(referee.FIXED) and stage.LEARNERS == referee.LEARNERS == mod.LEARNERS
     cpu, chains = stage.plan("controls+gate", both)
-    assert len(cpu) == 3 * 2 * 20 and len(chains) == 2 * 2 * 20 + 1
+    assert len(cpu) == 3 * 2 * 20 and len(chains) == 3 * 2 * 20 + 1
     assert len(stage.plan("dev", both)[1]) == 5 * 2 * 5
     stage.JOB["configs"].update(sd="lr1.5e-4_m8", pg="lr1e-5_m8")
     chains = stage.plan("test", both)[1]
@@ -270,7 +274,7 @@ system.reset()
 BET = {{"legal_actions": ["FOLD", "CALL", "RAISE"], "chips_to_call": 5, "min_raise": 20, "max_raise": 1000, "pot": 15, "position": "Button / small blind"}}
 FREE = {{"legal_actions": ["FOLD", "CHECK", "RAISE"], "chips_to_call": 0, "min_raise": 20, "max_raise": 990, "pot": 40, "position": "Button / small blind"}}
 rng, outcomes, interactions = random.Random(f"{{opponent}}{{seed}}"), [], []
-edge = {{"oracle": 2.0, "none": -0.5, "sd": 3.0 if params.get("trained_on", opponent) == opponent else 0.0}}.get(params["arm"], 0.0)
+edge = {{"oracle": 2.0, "oracle_other": 1.5, "none": -0.5, "sd": 3.0 if params.get("trained_on", opponent) == opponent else 0.0}}.get(params["arm"], 0.0)
 for i in range(hands):
     luck = rng.gauss(0, 1)                                              # the same deals for every arm
     for metadata in (BET, FREE):
@@ -316,7 +320,7 @@ def rehearse():
             print(f"--- STATUS of the rehearsed stage {stage} ---\n{status}")
         status = (root / "out/controls+gate/STATUS").read_text()
         assert "failed (attempt 1, exit 3" in status and "exit 1 after a complete trace" in status, "the two planted faults must show"
-        assert "CONTROLS: harness sound" in status and "GATE: go" in status
+        assert "CONTROLS: harness sound" in status and "GATE: go" in status and "told the other profile, mean of both opponents: +0.50" in status
         slim = root / "out/test/slim"
         assert referee.main([str(slim)], out=lambda *_: None) == 0, "the rehearsed learner is built to pass"
         lines = []

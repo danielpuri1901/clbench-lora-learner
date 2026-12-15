@@ -27,13 +27,39 @@ This repo tests the other option on a small open model (Qwen3-4B on one free Kag
 
 ## Results
 
+### Three kinds of memory, one model (Azure A100, 2026-12-14)
+
+Same model (Qwen3-4B, 4-bit), same model server, same 30 poker hands against the calling-station opponent, 3 runs per arm.
+Totals are in big blinds per 30 hands.
+
+| Memory between hands | Run totals | Mean | Spread per hand | Actions |
+|---|---|---|---|---|
+| none | -40.5, -83.5, -83.5 | -69 | 14 | raise 73 to 86%, check 0 to 9% |
+| prompt (all earlier hands, up to 34,553 tokens) | -182.5, -145.5, -16.0 | -115 | 1 in two runs, 9 in one | raise 50 to 85%, fold 27 to 31% in two runs |
+| LoRA (one update per hand, empty prompt) | 0.0, -13.0, +10.0 | -1 | 2 to 4 | check 77 to 79%, raise 3 to 5% |
+
+The three no-memory baselines (the same procedure, one per arm) gave -45.5, -0.5 and -12.5.
+
+What this shows:
+
+- Each kind of memory changes how the model plays, and in the same way across runs.
+- With LoRA memory the model almost stops raising. Pots stay small and the result stays near zero.
+- With prompt memory the model fell into "raise, then fold" in two of three runs and lost about 6 big blinds on every hand.
+- The base model loses against this opponent, because it raises into a player who always calls.
+
+What this does not show:
+
+- That LoRA memory learned the opponent. Passive play suits a calling station, so a collapse into passive play gives the same numbers.
+  The test that separates the two is an opponent where passive play loses (the benchmark's fit-or-fold opponent). Not run yet.
+- A gain by the benchmark's own metric. Gain compares each arm with its own 30-hand baseline, and that baseline alone moves by tens of big blinds
+  (-45.5 against -0.5 for the same procedure). Per-arm gains were -23.7 (none, true value 0), -102.2 (prompt), -0.5 (LoRA).
+
+### Earlier runs (Kaggle T4, 2026-12-14)
+
 | System | Schedule | Mean gain per hand | Note |
 |---|---|---|---|
-| Prompt memory (`icl`), vLLM fp16 | 5 hands x 3 runs | -7.3 big blinds | 2026-12-14. Too few hands to show learning |
-| LoRA memory (`lora_online`), 4-bit | 5 hands x 3 runs | -0.6 big blinds | 2026-12-14. 20 updates, 0 errors. Update loss 0.931 to 0.733 |
-| LoRA memory (`lora_online`), 4-bit, Kaggle T4 | 30 hands x 3 runs | +0.07 big blinds | 2026-12-14. Gain per run: -2.5, +3.5, +5.5 (total over 30 hands). 120 updates, 0 errors. Update loss 0.484 to 0.371 |
+| Prompt memory (`icl`), vLLM fp16, history capped at 8,000 tokens | 5 hands x 3 runs | -7.3 big blinds | Too few hands |
+| LoRA memory, 4-bit | 5 hands x 3 runs | -0.6 big blinds | 20 updates, update loss 0.931 to 0.733 |
+| LoRA memory, 4-bit | 30 hands x 3 runs | +0.07 big blinds | Run totals -1.0, +5.0, +7.0. 120 updates, update loss 0.484 to 0.371 |
 
-The 30-hand gain is positive but not separable from zero: mean +2.2 per run, standard error about 2.4.
-The first two rows are inside noise too: one poker hand can move a run by tens of big blinds, and each run has 5 hands.
-The two rows also use different inference stacks, so compare each system with its own no-memory baseline only.
-What the runs do show: both systems complete the benchmark on a free T4, and the adapter update lowers loss on the hand it trained on.
+These rows use different inference stacks and older code, so compare each only with its own baseline.

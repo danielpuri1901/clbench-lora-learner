@@ -27,6 +27,7 @@ The code of the first attempt is at commit `5b5283a`. The files at the head of `
 | `fetch_results.py` | Copies the served results to a local folder before the container is stopped |
 | `test_system.py` | Checks of the system, the plan, the copier and the contract with the referee, against a fake model server |
 | `headroom.py` | A stand-alone model of the game. It shows what simple policies win against the two opponents (`results-tables/headroom.md`) |
+| `phase2_tables.py` | Tables from the second attempt's slim traces, by a code path that shares nothing with the referee (`results-tables/phase2-stage1.md`) |
 | `review_tables.py` | Computes the tables of the process review from the first attempt's local traces |
 | `build_notebook.py`, `notebooks/` | Kaggle tooling of the first attempt. Not used by the second attempt |
 
@@ -40,7 +41,9 @@ A review on 2026-12-15 found that several verdicts in this file do not hold. See
 - "+45 big blinds per 30 hands" is not the best possible result. It is a fixed reference for the benchmark's regret curve.
 - The LoRA arm is the fixed policy "always check or call". The update had no term for better play.
 
-A second attempt is designed in [`docs/design.md`](docs/design.md) and has not run.
+A second attempt is designed in [`docs/design.md`](docs/design.md).
+Its first stage ran on 2026-12-15 and its registered gate said stop: Qwen3-4B, told about its opponent, does not beat the best single fixed policy (-0.04 big blinds per hand, 95% interval -0.25 to +0.18, 20 seeds).
+The learner itself has not been tested yet. See `docs/STATE.md` and `results-tables/phase2-stage1.md`.
 
 ## Results
 

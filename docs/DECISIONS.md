@@ -2,6 +2,40 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-16] Overnight plan: Harbor smoke test, then tests that copy a live sandbox. Caps and rules
+**Who decided.**
+Daniel, to the main session, on the night of 2026-12-15 to 2026-12-16.
+His words on the plan: "Awesome, let's do it. Start."
+His words on how it runs: "don't check in with me now until the test is done", "keep on running till 8 am in the morning or the tasks are complete", "You can spend as much of the Daytona credit as needed".
+He also said the earlier models need not be used: the Qwen 4B learner and his own chat model are not part of these tests.
+
+**1. Order.**
+Stage `learn` (poker) finishes first; its results are copied and the app is stopped before anything else changes.
+Then the smoke test: a preflight on Daytona without a model, then OpenThinkerAgent-8B-RL and OpenThinkerAgent-32B on 20 fixed OpenThoughts-TBLite tasks.
+Then the fork tests, as far as the night allows.
+
+**2. Fork tests.**
+A fork is a copy of a live sandbox. Daytona offers it for Linux VM sandboxes with memory, and a files-only copy for container sandboxes.
+A. Can a real task state be copied: number of copies, seconds per copy, whether a running process survives.
+B. Replay from a middle step: at each chosen step of a real run, copy the sandbox, replay the rest M times, record the pass rate per step.
+C. Gate for a lesson: from one state, M replays without a lesson and M with it in the prompt.
+D and E (a LoRA trained on the decisive steps; several agents that share lessons) get a design only. They do not run this night.
+
+**3. This idea is not ours.**
+Branching Policy Optimization (arXiv 2607.14171) forks sandboxes to train agents with reinforcement learning.
+HintTrees (arXiv 2612.21469) scores a hint against an unguided replay from the same state.
+Two arXiv searches found no work that does this on a commercial sandbox service with Harbor tasks for learning during deployment. That is not an exhaustive search.
+
+**4. Caps.**
+Azure: at most 6 A100 hours after stage `learn`, about 27 EUR. The GPU app is stopped by 07:00 UTC on 2026-12-16, earlier when the work is done.
+Daytona: tier 1 as it is. No tier upgrade and no card. No money cap from the main session.
+If the preflight fails, the GPU app is stopped at once. If a test fails twice in the same way, that test ends and the failure is written down.
+
+**5. Rules.**
+No question goes to Daniel during the night. Each choice is recorded here.
+Nothing from a benchmark goes into git. Nothing is published. Leftover sandboxes are deleted at the end.
+The fork tests are exploratory. Nothing they produce is a registered result.
+
 ## [2026-12-15] Exploratory learner run on the 4B model with a perfect-teacher control. Outside the registration
 **Status of this run.**
 Daniel chose way 3 of the entry below and skipped the plan B gate (his words, relayed by the main session: "alright lets do it").

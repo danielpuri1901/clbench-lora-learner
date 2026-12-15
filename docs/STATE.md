@@ -14,12 +14,13 @@ The exploratory stage `learn` is running on `memory-arms` since 16:43:44 UTC (co
 Daniel asked for a Harbor smoke test after this run. The phase 2 agent is building it; its files are not committed yet.
 
 ## Harbor smoke test (in progress, not committed)
-- Files in the working tree: `harbor_stage.py`, `job.harbor-smoke.json`, a change in `run_stage.py`.
+- Files in the working tree: `harbor_stage.py`, `job.harbor-smoke.json`, changes in `run_stage.py` and `test_system.py`.
 - Plan: preflight on Daytona without a model, then OpenThinkerAgent-8B-RL and OpenThinkerAgent-32B on 20 fixed OpenThoughts-TBLite tasks with the terminus-2 agent.
 - Output: pass rate and minutes per task for each model, and the price of a full 100-task pass.
 - Sandboxes: Daytona, tier 1 (10 vCPU, 10 GiB and 30 GiB at once; 4 vCPU, 8 GiB and 10 GiB per sandbox; restricted egress).
 - The key is the secret `daytona-api-key` on `memory-arms`. The main session adds the env var `DAYTONA_API_KEY` as a reference to it.
-- Later tests under design: copying a live sandbox (Daytona fork) to replay a run from a middle step.
+- Daniel approved the overnight plan on 2026-12-16: this smoke test, then fork tests A to C (newest entry of `docs/DECISIONS.md`).
+- The app must take a second job without a restart; the agent adds that to the launch path.
 
 ## What exists
 - `docs/process-review.md`, `docs/research/`: phase 1. `docs/design.md`: the pre-registration with amendment 1.

@@ -2,6 +2,14 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-16] decision | Daniel approved the overnight plan: smoke test, then sandbox fork tests
+What: the plan, its caps and its rules are the newest entry of `docs/DECISIONS.md`.
+The phase 2 agent got two more requirements for the launch path: sandbox limits of the Daytona tier, and running a second job without a restart of the app.
+Working tree, still not committed by the agent: `harbor_stage.py`, `job.harbor-smoke.json`, changes in `run_stage.py` and `test_system.py`.
+Why: Daniel wants tests that use what the sandbox service can do beyond start times, tied to learning from long runs.
+Cost: none yet.
+Next: stage `learn` ends near 00:55 UTC; copy, stop, referee and tables. Then the smoke job starts.
+
 ## [2026-12-15] infra | Stage `learn` is running; a Harbor smoke-test stage is being built beside it
 What: the main session started `memory-arms` on commit 8d80e92 at 16:43:44 UTC (stage `learn`).
 Start checks passed: 48 fixed-policy sessions with 0 failed, the script as a plain player scored +3.75 per hand against the calling station and +0.69 against fit or fold, and the model server self-test passed in float32.

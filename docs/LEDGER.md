@@ -2,6 +2,16 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-15] infra | Stage `learn` is running; a Harbor smoke-test stage is being built beside it
+What: the main session started `memory-arms` on commit 8d80e92 at 16:43:44 UTC (stage `learn`).
+Start checks passed: 48 fixed-policy sessions with 0 failed, the script as a plain player scored +3.75 per hand against the calling station and +0.69 against fit or fold, and the model server self-test passed in float32.
+The `sd` arm finished at 22:26 UTC (24 of 36 chains, 0 failed); the `teach` control arm is at chain 29 of 36 at 23:31 UTC and should end near 00:55 UTC.
+Nothing is copied yet, so there is no result. An interim look at 6 of 12 `sd` seeds showed no gain over the fixed policies; it is partial and exploratory.
+In the working tree, not committed: `harbor_stage.py`, `job.harbor-smoke.json` and a change to `run_stage.py`, written by the phase 2 agent for a smoke test of terminal tasks through Harbor (OpenThoughts-TBLite, terminus-2 agent, Daytona sandboxes, two open agent models).
+Why: Daniel asked for the smoke test ("Yes, smoke test") to see if the weight-learning question fits terminal tasks better than poker. The poker models sit at a floor; an open 32B agent model reports 41.3% on TBLite.
+Cost: stage `learn` so far about 7 A100 hours, about 31 EUR (estimate). The Harbor work has cost nothing yet.
+Next: when `learn` ends, the main session copies to `results/phase2/explore01`, stops the app, and runs the referee and the tables. Only then does `job.json` on main change to the smoke job. The GPU app must be stopped by 07:00 UTC on 2026-12-16; at most 6 more A100 hours tonight.
+
 ## [2026-12-15] prep | Exploratory stage `learn` prepared: `sd` on 12 seeds and a perfect-teacher control on 6
 What: new arms `teach`, `script`, `script_other` in `lora_online/` with the two scripts in `lora_online/scripts.py`; update rule `teach` in `model_server.py`; stage `learn` in `run_stage.py` with a time limit, a session timeout, an hourly pack and a check of the scripts' winnings; exploratory tables in `phase2_tables.py`; `job.json` holds the stage. `referee.py` is unchanged.
 Why: Daniel chose the exploratory learner run and skipped the plan B gate (relayed by the main session). The rules are in DECISIONS, written before any session of the run.

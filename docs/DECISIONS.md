@@ -4,7 +4,7 @@ Choices a later session must not reopen. Newest first.
 
 ## [2026-12-16] Job `forks-2`: the fork test again with the 8B agent model, in the time that is left
 **Status.**
-Exploratory. Written at 05:58 UTC, after `forks-1` and `probe-2` ended and before `forks-2` starts.
+Exploratory. Written at 05:55 UTC, after `forks-1` and `probe-2` ended and before `forks-2` starts.
 
 **Cause.**
 `forks-1` ended at 05:52:58 UTC and `probe-2` 37 seconds later. The app would wait idle until the stop.

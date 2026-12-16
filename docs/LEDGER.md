@@ -2,6 +2,36 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-16] run | Job `forks-1` finished: replays restore the same state 56 of 56 times; one task shows a decisive stretch; the lesson test shows nothing at 8 runs per arm
+What: app `memory-arms`, job `forks-1`, 03:38:21 to 05:52:58 UTC, exit code 0 (2.24 hours). Copied to `results/harbor/forks-1` (109 files, git-ignored). Table: `results-tables/harbor-forks-1.md`.
+Model OpenThinkerAgent-32B, replay agent of this repository, 100 runs started, 99 measured, 1 infrastructure error (verifier timeout). 3.27 minutes per run (median 1.5), 2.61 sandboxes at once on average, at most 5.
+- Test A3, replay fidelity: 56 replays from a middle step, the file hash equals the recorded hash 56 times.
+- Test B, pass rate of 8 replays from a step of one recorded run:
+  - `sign-vector-game` (recorded run passed, 16 steps): step 0: 2 of 8, step 5: 3 of 8, step 11: 7 of 7. The recorded pass was a 1 in 4 outcome at the start and certain after step 11.
+  - `etl_checkpoint_resume_bug` (recorded run failed, 14 steps): step 0: 1 of 8, step 5: 0 of 8, step 9: 0 of 8.
+  - `jsonl-aggregator` and `acl-permissions-inheritance` (recorded runs passed): 8 of 8 at every step. No information.
+- Test C, lesson at step 0 of `etl_checkpoint_resume_bug`: without 1 of 8, with 2 of 8, Fisher p = 1.0. No effect can be shown or excluded.
+Why: the first measurement of the fork test on real terminal tasks.
+Sample sizes these rates ask for (formula of section 6 of the research note, 5% two-sided, 80% power):
+- the change of 0.62 between steps 5 and 11 of `sign-vector-game` needs 5 replays per step, so 8 were enough;
+- the change of 0.12 between steps 0 and 5 needs 212 per step;
+- a lesson that lifts 0.12 to 0.25 needs 149 runs per arm (about 6 GPU hours at tonight's speed); one that lifts 0.12 to 0.38 needs 44 per arm (about 2 hours).
+Cost: 2.24 A100 hours, about 10 EUR of trial credit (estimate).
+Next: job `forks-2`, the same test with the 8B agent model, started 05:55:35 UTC and ends by 06:31 UTC.
+
+## [2026-12-16] run | Job `probe-2`: no live VM fork on this Daytona account, in region eu or us
+What: job `probe-2`, 05:52:59 to 05:53:35 UTC, exit code 0. Copied to `results/harbor/probe-2`.
+- `daytona-vm-small` in region eu: refused, "Snapshot daytona-vm-small is not available in region eu" (status 400).
+- The same with the client's region set to `us`: refused with the same message for region us.
+- Our own VM snapshot from `ubuntu:22.04`: refused, "No runners are configured in region 'eu' for sandbox class 'linux-vm'. Try a different region or sandbox class." (status 400). This request went to the default region only.
+- The cold copy of a container sandbox worked again: snapshot 12.9 s, new sandboxes 4.0 s and 1.7 s, files the same.
+The probe left 0 sandboxes. The account holds 16 snapshots and 65.0 GB, as before the night.
+Why: the first refusal named a snapshot, not a rule, so two more ways were tried.
+Daytona's docs (pages Regions, Sandboxes, Linux Sandboxes, read 2026-12-16) list eu and us as shared regions for all organizations and name no tier for VM sandboxes. The platform's answers differ from that for this account.
+Not tried: our own VM snapshot in region us, and the API route that lists the sandbox classes an organization can use. One call to that route would settle it.
+Cost: under 1 minute of GPU app time.
+Next: for the fork test the cold copy is enough: replays restored the same state 56 of 56 times without a platform fork.
+
 ## [2026-12-16] fix | The poker test reads its own job file; the Harbor tables come from a script
 What: `test_system.py` failed with `KeyError: 'configs'` since `job.json` became a Harbor job, because the test read the active job. The poker job of commit 8d80e92 is back as `job.poker-learn.json` and the test reads it. `python3 test_system.py` passes.
 New `harbor_tables.py`: it turns a Harbor job's summary files into a Markdown table with 95% Wilson intervals, and Fisher's exact test for the lesson test. Its self-check passes.

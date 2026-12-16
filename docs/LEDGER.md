@@ -2,6 +2,13 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-16] prep | Fork job `forks-1` is on main; nothing has run
+What: `replay_agent.py` (a Harbor agent that can start in the middle of a recorded run), `forks_stage.py` (probe, backbones, replays, lessons, summary), `fork_probe.py` (can Daytona copy a live sandbox), `job.forks.json` (not active). `harbor_stage.py` was split into reusable parts; its behaviour and its self-check are unchanged.
+Checks on this Mac: `replay_agent.py --self-check` runs the real loop and a real replay against a local folder and a scripted model. `forks_stage.py --self-check` plays the whole job with stand-ins for harbor, vllm and the Daytona client, then again with a platform that refuses the fork, no smoke results and a time limit in the middle. Seven planted faults each made a check fail.
+Why: the overnight plan (DECISIONS), tests A to C.
+Cost: none. Projection: at most 2.4 A100 hours, about 11 EUR.
+Next: the main session sets `"model"` in `job.forks.json` from the smoke numbers, copies it over `job.json` and pushes while the chain waits.
+
 ## [2026-12-16] prep | Harbor smoke stage and the job chain are on main; nothing has run
 What: `harbor_stage.py` (the smoke stage), `job.harbor-smoke.json` (its job, not active), `chain.py` (runs one job after another in one container), small changes in `run_stage.py`, `run_on_gpu.sh` and `test_system.py`. `job.json` is unchanged: stage `learn`.
 Read, not installed: Harbor v0.28.0 source (result files, CLI, terminus-2, Daytona environment, error table), OpenThoughts-Agent eval configs, both model cards, Daytona's limits pages, PyPI metadata.

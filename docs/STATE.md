@@ -20,6 +20,7 @@ Daniel asked for a Harbor smoke test after this run. Its code is on main and has
 - Sandboxes: Daytona tier 1 (10 vCPU, 10 GiB, 30 GiB at once; restricted egress). The stage starts a task only when the account has room.
 - The only env var it needs: `DAYTONA_API_KEY` (secret `daytona-api-key` on `memory-arms`).
 - Daniel approved the overnight plan on 2026-12-16: this smoke test, then fork tests A to C.
+- Fork job `forks-1` (code on main, not started): `forks_stage.py`, `replay_agent.py`, `fork_probe.py`, `job.forks.json`. Replays of agent runs from a middle step, a probe of Daytona's fork, lessons. Exploratory. At most 2.4 hours.
 
 ## What exists
 - `docs/process-review.md`, `docs/research/`: phase 1. `docs/design.md`: the pre-registration with amendment 1.
@@ -52,6 +53,6 @@ The app bills until it is stopped. A stop destroys the results: copy first.
 - No outward action without Daniel. Drafts go to `docs/HELD.md`.
 
 ## Known broken or unverified
-- The Harbor stage and the chain have never run in the container. Tested only with stand-ins: Harbor, vLLM, Daytona, the installs, the downloads.
+- The Harbor stages and the chain have never run in the container. Tested only with stand-ins: Harbor, vLLM, Daytona, the installs, the downloads.
 - Stage `learn` results are not copied or analysed yet. The interim look (6 of 12 `sd` seeds, no gain) is partial.
 - Costs for 14B and 32B models are scaled from 4B timings, not measured.

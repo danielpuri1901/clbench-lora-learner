@@ -69,6 +69,11 @@ async def main():
             items = list(getattr(page, "items", page))
             out["snapshots"] = len(items)
             out["snapshot_gb"] = round(sum(float(getattr(item, "size", 0) or 0) for item in items), 1)
+            out["snapshots_deleted"] = 0
+            for item in items:                               # only snapshots that this run named after itself
+                if str(getattr(item, "name", "")).startswith("probe-" + sys.argv[1]):
+                    await daytona.snapshot.delete(item)
+                    out["snapshots_deleted"] += 1
         except Exception as why:
             out["snapshot_error"] = type(why).__name__
     finally:
@@ -142,10 +147,15 @@ def pick_tasks(tblite):
 
 # ---- one Harbor process per task, started when the account has room ----------------------------------------------------------
 
-def harbor_command(task_dir, jobs_dir, job_name, model):
+def harbor_base(task_dir, jobs_dir, job_name):
+    """One task as one Harbor job on Daytona, without the agent."""
     harbor = [f"{STAND_INS}/harbor"] if STAND_INS else [str(HOME / "venv-harbor/bin/harbor")]
-    command = harbor + ["run", "-p", str(task_dir), "-e", JOB["sandbox"], "-n", "1", "-k", "1", "-r", str(JOB["max_retries"]),
-                        "--job-name", job_name, "-o", str(jobs_dir), "-y", "-q", "--ek", "labels=" + json.dumps({"smoke_run": RUN})]
+    return harbor + ["run", "-p", str(task_dir), "-e", JOB["sandbox"], "-n", "1", "-k", "1", "-r", str(JOB["max_retries"]),
+                     "--job-name", job_name, "-o", str(jobs_dir), "-y", "-q", "--ek", "labels=" + json.dumps({"smoke_run": RUN})]
+
+
+def harbor_command(task_dir, jobs_dir, job_name, model):
+    command = harbor_base(task_dir, jobs_dir, job_name)
     if model is None:
         return command + ["-a", "oracle"]
     kwargs = [f"api_base=http://127.0.0.1:{PORT}/v1", "model_info=" + json.dumps(JOB["model_info"], separators=(",", ":"))] + JOB["agent_kwargs"]
@@ -153,8 +163,9 @@ def harbor_command(task_dir, jobs_dir, job_name, model):
         x for kw in kwargs for x in ("--ak", kw)]
 
 
-def run_trials(label, tasks, model, stop_new_at, kill_at):
-    """Run one Harbor process per task. tasks: {name: task folder}. Returns facts about the run; the results are on disk."""
+def run_trials(label, tasks, model, stop_new_at, kill_at, command=None):
+    """Run one Harbor process per task. tasks: {name: task folder}. Returns facts about the run; the results are on disk.
+    command(name) gives the Harbor command of a trial when it is not the plain one (the fork stage passes agent options)."""
     jobs_dir, limits = WORK / "jobs" / label, JOB["sandbox_limits"]
     (WORK / "logs").mkdir(parents=True, exist_ok=True)
     need = {name: needs(folder) for name, folder in tasks.items()}
@@ -162,7 +173,8 @@ def run_trials(label, tasks, model, stop_new_at, kill_at):
     facts = {"started": {}, "ended": {}, "stopped": [], "not_started": [], "most_at_once": 0, "gpu_peak_mib": None,
              "peak_declared": {"cpus": 0, "memory_gb": 0, "disk_gb": 0}}
     began, told, ticks = time.time(), False, 0
-    env = {**os.environ, "HARBOR_TELEMETRY": "off", "HOME": str(HOME), "HOSTED_VLLM_API_KEY": "local"}   # the local server asks for no key
+    env = {**os.environ, "HARBOR_TELEMETRY": "off", "HOME": str(HOME), "HOSTED_VLLM_API_KEY": "local",    # the local server asks for no key
+           "PYTHONPATH": str(HERE)}                       # Harbor imports replay_agent.py from this folder
     while pending or running:
         now = time.time()
         for name in [n for n, proc in running.items() if proc.poll() is not None]:
@@ -175,8 +187,8 @@ def run_trials(label, tasks, model, stop_new_at, kill_at):
             for name in list(pending):                    # first task in list order that fits
                 if len(running) < int(limits["at_once"]) and fits(need[name], used, limits):
                     log = open(WORK / "logs" / f"harbor-{label}-{name}.log", "ab")
-                    running[name] = subprocess.Popen(harbor_command(tasks[name], jobs_dir, name, model), stdout=log,
-                                                     stderr=subprocess.STDOUT, env=env)
+                    line = command(name) if command else harbor_command(tasks[name], jobs_dir, name, model)
+                    running[name] = subprocess.Popen(line, stdout=log, stderr=subprocess.STDOUT, env=env)
                     pending.remove(name)
                     facts["started"][name] = now
                     used = {k: used[k] + need[name][k] for k in used}
@@ -542,7 +554,11 @@ def run():
         print(" ".join(harbor_command("<task folder>", "<jobs folder>", "<task>", JOB["models"][0])))
         return
     try:
-        main()
+        if JOB["stage"] == "harbor-forks":                # the replay stage shares this file's parts and its ending
+            import forks_stage
+            forks_stage.main()
+        else:
+            main()
     except Stop as stop:
         code = close(*stop.args)
     except Exception as why:                              # a fault of this file must still end with the usual last line
@@ -553,9 +569,9 @@ def run():
         time.sleep(3600)
 
 
-def main():
-    cap = min(START + 3600 * float(JOB["max_hours"]), float(os.environ.get("STAGE_DEADLINE", "inf")))     # the chain's deadline also holds
-    grace = 60 * float(JOB["grace_minutes"])
+def prepare(cap):
+    """The start of every Harbor stage: first lines, the key check, the installs and the tasks.
+    Returns (task set folder, the two preflight tasks, a function that waits for the vLLM install)."""
     for folder in (HOME, OUT / "logs", WORK / "logs"):
         folder.mkdir(parents=True, exist_ok=True)
     os.environ.update(HOME=str(HOME), PATH=f"{HOME}/.local/bin:{os.environ['PATH']}", PYTHONUNBUFFERED="1", HF_HOME=str(HOME / "hf"))
@@ -574,7 +590,7 @@ def main():
         finish(0, reason="DAYTONA_API_KEY is not set in the container. Nothing was installed or downloaded.")
     say("preflight: the Daytona key is set (it is never printed)")
 
-    vllm_install = {}
+    vllm_install, thread = {}, None
     if not STAND_INS:
         say("install: uv, then Harbor and vLLM side by side", JOB["pins"])
         if sh([sys.executable, "-m", "pip", "install", "-q", "--user", "--break-system-packages", JOB["pins"]["uv"]], "install-uv.log"):
@@ -590,6 +606,67 @@ def main():
         tblite = Path(os.environ["STAGE_TASKS"]) if STAND_INS else get_tasks()
     except Exception as why:
         finish(0, reason=f"could not download the tasks: {type(why).__name__}: {why}")
+    probes = {name: (Path(os.environ["STAGE_TASKS"]).parent / "probes" / name if STAND_INS else WORK / "tasks" / name)
+              for name in ("hello-world", "package-probe")}
+
+    def wait_for_vllm():
+        if thread is None:
+            return
+        thread.join()
+        if vllm_install.get("code"):
+            finish(0, reason=f"the vLLM install failed:\n{tail('install-venv-vllm.log')}")
+        versions = subprocess.run([str(HOME / "venv-vllm/bin/python"), "-c", "import vllm, torch; print('vllm', vllm.__version__, 'torch', torch.__version__, "
+                                   "'cuda', torch.version.cuda, 'gpu visible', torch.cuda.is_available())"], capture_output=True, text=True)
+        say("vllm installed:", (versions.stdout.strip() or versions.stderr.strip()[-300:]))
+
+    return tblite, probes, wait_for_vllm
+
+
+def fetch_model(model, failed=0, done=0):
+    """The model's folder on disk, downloaded when it is not there. None when the disk has no room for it."""
+    name, folder = model["served_name"], HOME / "models" / model["served_name"]
+    began = time.time()
+    if (folder / ".complete").exists():
+        say(f"{name}: the model is on disk from an earlier job")
+    else:
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        make_room(folder, float(model["download_gb"]) + 5)
+        free = shutil.disk_usage(HOME).free / 1e9
+        if free < float(model["download_gb"]) + 5:
+            say(f"{name}: skipped, {free:.0f} GB of disk are free and the model needs {model['download_gb']} GB")
+            return None
+        say(f"{name}: download {model['repo']} at {model['revision'][:12]}, {model['download_gb']} GB")
+        if STAND_INS:
+            folder.mkdir(parents=True, exist_ok=True)
+        elif sh([str(HOME / "venv-vllm/bin/python"), "-c", "import sys; from huggingface_hub import snapshot_download; "
+                 "snapshot_download(repo_id=sys.argv[1], revision=sys.argv[2], local_dir=sys.argv[3])", model["repo"], model["revision"],
+                 str(folder)], f"download-{name}.log"):
+            finish(failed, done, reason=f"{name}: the download failed:\n{tail(f'download-{name}.log')}")
+        (folder / ".complete").touch()
+    say(f"{name}: on disk after {(time.time() - began) / 60:.1f} minutes, starting vLLM on 127.0.0.1:{PORT}")
+    return folder
+
+
+def start_model(model, folder, failed=0, done=0):
+    """vLLM for this model, checked with one direct request. Ends the stage when it does not come up."""
+    name, began = model["served_name"], time.time()
+    server = serve(model, folder)
+    if server is None:
+        finish(failed, done, reason=f"{name}: vLLM did not start:\n{tail(f'vllm-{name}.log', 25)}")
+    say(f"{name}: vLLM ready after {(time.time() - began) / 60:.1f} minutes, gpu memory {gpu_memory()} MiB")
+    try:
+        asked, made, took = one_request(model)
+        say(f"{name}: direct request ok, {asked} tokens in, {made} out, {took:.1f} s")
+    except Exception as why:
+        stop_server(server)
+        finish(failed, done, reason=f"{name}: vLLM does not answer a chat request: {type(why).__name__}: {why}\n{tail(f'vllm-{name}.log')}")
+    return server
+
+
+def main():
+    cap = min(START + 3600 * float(JOB["max_hours"]), float(os.environ.get("STAGE_DEADLINE", "inf")))     # the chain's deadline also holds
+    grace = 60 * float(JOB["grace_minutes"])
+    tblite, probes, wait_for_vllm = prepare(cap)
     chosen, too_big, every = pick_tasks(tblite)
     for line in plan_lines(chosen, too_big, every):
         say(line)
@@ -597,8 +674,6 @@ def main():
         finish(0, reason=f"the task list of the job file is not what the rule gives for this task set. The rule gives: {chosen}")
 
     # Preflight on Daytona with the oracle agent: sandbox access, a package install in the build and in the sandbox, result parsing.
-    probes = {name: (Path(os.environ["STAGE_TASKS"]).parent / "probes" / name if STAND_INS else WORK / "tasks" / name)
-              for name in ("hello-world", "package-probe")}
     facts = run_trials("preflight", probes, None, time.time() + 900, time.time() + 1200)
     summary, rows = summarize("preflight", list(probes), facts)
     tell(summary)
@@ -608,54 +683,22 @@ def main():
         shown = "\n".join(f"--- {name}: {rows[name]}\n{tail(f'harbor-preflight-{name}.log')}" for name in probes if rows[name]["outcome"] != "passed")
         finish(0, reason=f"the preflight on Daytona did not pass. No model was downloaded.\n{shown}")
     say("preflight: Daytona sandboxes work, packages install, results parse")
-
-    if not STAND_INS:
-        thread.join()
-        if vllm_install.get("code"):
-            finish(0, reason=f"the vLLM install failed:\n{tail('install-venv-vllm.log')}")
-        versions = subprocess.run([str(HOME / "venv-vllm/bin/python"), "-c", "import vllm, torch; print('vllm', vllm.__version__, 'torch', torch.__version__, "
-                                   "'cuda', torch.version.cuda, 'gpu visible', torch.cuda.is_available())"], capture_output=True, text=True)
-        say("vllm installed:", (versions.stdout.strip() or versions.stderr.strip()[-300:]))
+    wait_for_vllm()
 
     done = failed = 0
     for model in JOB["models"]:
-        name, folder = model["served_name"], HOME / "models" / model["served_name"]
+        name = model["served_name"]
         left = cap - grace - time.time()
         if left < 60 * float(JOB["least_run_minutes"]) + 60 * float(model["start_minutes"]):
             say(f"{name}: skipped, {left / 60:.0f} minutes are left before the cap and the model needs {model['start_minutes']} to start")
             failed += 1
             continue
-        began = time.time()
-        if (folder / ".complete").exists():
-            say(f"{name}: the model is on disk from an earlier job")
-        else:
-            folder.parent.mkdir(parents=True, exist_ok=True)
-            make_room(folder, float(model["download_gb"]) + 5)
-            free = shutil.disk_usage(HOME).free / 1e9
-            if free < float(model["download_gb"]) + 5:
-                say(f"{name}: skipped, {free:.0f} GB of disk are free and the model needs {model['download_gb']} GB")
-                failed += 1
-                continue
-            say(f"{name}: download {model['repo']} at {model['revision'][:12]}, {model['download_gb']} GB")
-            if STAND_INS:
-                folder.mkdir(parents=True, exist_ok=True)
-            elif sh([str(HOME / "venv-vllm/bin/python"), "-c", "import sys; from huggingface_hub import snapshot_download; "
-                     "snapshot_download(repo_id=sys.argv[1], revision=sys.argv[2], local_dir=sys.argv[3])", model["repo"], model["revision"],
-                     str(folder)], f"download-{name}.log"):
-                finish(failed, done, reason=f"{name}: the download failed:\n{tail(f'download-{name}.log')}")
-            (folder / ".complete").touch()
-        say(f"{name}: on disk after {(time.time() - began) / 60:.1f} minutes, starting vLLM on 127.0.0.1:{PORT}")
-        began = time.time()
-        server = serve(model, folder)
-        if server is None:
-            finish(failed, done, reason=f"{name}: vLLM did not start:\n{tail(f'vllm-{name}.log', 25)}")
+        folder = fetch_model(model, failed, done)
+        if folder is None:
+            failed += 1
+            continue
+        server = start_model(model, folder, failed, done)
         try:
-            say(f"{name}: vLLM ready after {(time.time() - began) / 60:.1f} minutes, gpu memory {gpu_memory()} MiB")
-            try:
-                asked, made, took = one_request(model)
-                say(f"{name}: direct request ok, {asked} tokens in, {made} out, {took:.1f} s")
-            except Exception as why:
-                finish(failed, done, reason=f"{name}: vLLM does not answer a chat request: {type(why).__name__}: {why}\n{tail(f'vllm-{name}.log')}")
             # The same path as the real tasks, on one trivial task: Harbor, terminus-2, LiteLLM, the local server, a sandbox.
             facts = run_trials(f"{name}-hello", {"hello-world": probes["hello-world"]}, model, time.time() + 900, time.time() + 1200)
             hello, rows = summarize(f"{name}-hello", ["hello-world"], facts)

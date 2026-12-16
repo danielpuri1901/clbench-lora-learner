@@ -2,6 +2,58 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-16] How the fork job `forks-1` is built: replay from a middle step, a platform probe, lessons
+**Status.**
+Exploratory. Nothing it produces is a registered result.
+The plan and its caps are in the entry "Overnight plan" below (section 2, tests A to C). This entry fixes how the code does it.
+Files: `forks_stage.py`, `replay_agent.py`, `fork_probe.py`, `job.forks.json`.
+
+**1. Test B uses replay, not a platform fork.**
+Harbor pins the 0.x Daytona client, and whether this account can fork a sandbox at all is the question of test A.
+A replay needs only a fresh sandbox: the agent runs the first k recorded commands again, puts the first k recorded steps into the message history, and lets the model go on.
+A replay can end in another state than the original run (clocks, random values, downloads).
+So the agent hashes the files under the task's working directory after every step, and after each replay it compares its hash with the backbone's hash at the same step.
+The share of replays that differ is reported. It says how far test B can be trusted.
+
+**2. The agent is a thin loop of our own (`replay_agent.py`), loaded by Harbor with `-a replay_agent:ReplayAgent`.**
+One command block per step, run with `environment.exec` in a new non-interactive bash. The working directory is kept between steps; shell variables are not.
+Output cut to 4000 characters, at most 40 steps, at most 4096 new tokens per reply, a stop before the context of 32,768 tokens is full.
+Harbor still builds the sandbox, enforces the task's time limit, runs the verifier and writes the result.
+This loop is not terminus-2. Its pass rates must not be compared with the smoke test's or with a model card.
+
+**3. Tasks.**
+From the trial folders of `smoke-1` for the same model, on the container's disk: agent time under 8 minutes, shortest first, up to 2 failed and 2 passed, failed and passed in turn.
+The number is also limited by the time left, at 30 minutes per task.
+When `smoke-1` left no usable result: the first 2 names of the fixed list, and the summary says so.
+
+**4. Runs per task.**
+One plain run, the backbone. Then replays from step 0 and from the steps nearest 25, 50 and 75 percent of the backbone's steps, 4 each.
+Step 0 is a fresh run, so it is also the fresh pass rate of this loop on the task.
+The replays are ordered round by round (one per task and step, then the next round), so a time limit leaves even counts.
+
+**5. The decisive step.**
+Take the pass rates at the steps in order, then the backbone's own outcome (0 or 1) as the last point.
+The decisive step is the one after which the pass rate moves most toward the backbone's outcome: the largest drop for a failed backbone, the largest rise for a passed one. Of two equal moves the earlier one counts.
+
+**6. Test A, the platform probe (`fork_probe.py`).**
+It uses the Daytona client that Harbor installed (0.x). It calls the client's fork and snapshot methods when they exist, else the REST routes `/sandbox/{id}/fork` and `/sandbox/{id}/snapshot`.
+A1: a VM sandbox from the snapshot `daytona-vm-small`, a counter process and a file, 4 forks, checks in each fork. A2: a container sandbox, stop, snapshot, 2 sandboxes from the snapshot, file comparison.
+Every refusal is recorded with type, status and message. The probe has 10 minutes, runs beside the model load, and ends before any task sandbox starts.
+Not tried: the 2.x client and its v2 API. The key was reported to work on the v0 API only.
+
+**7. Test C, lessons.**
+Only when test B ended with at least 20 minutes left.
+For each failed backbone the model writes one lesson of at most 80 words from the failed run and the test output.
+Then 4 replays from the decisive step with the lesson added to the prompt. They stand beside the 4 replays without it from the same step.
+
+**8. Limits and cleanup.**
+`max_hours` 2.4, and the chain's deadline. No run starts in the last 5 minutes; runs still going at the limit are stopped. Each phase writes the summary, so a cut job still reports.
+At the end the job deletes sandboxes with its label and the probe's own snapshots, and reports the counts.
+
+**9. Data.**
+The summary and STATUS hold task names, counts and times.
+The steps files (model replies, commands, outputs), the lessons and all task text stay in the served archive. They never go into git.
+
 ## [2026-12-16] How the Harbor smoke test is built, and how jobs chain in one container
 **Why it exists.**
 Daniel wants to move the weight-learning question from poker to terminal tasks run through Harbor.

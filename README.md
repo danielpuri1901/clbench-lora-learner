@@ -26,6 +26,7 @@ The code of the first attempt is at commit `5b5283a`. The files at the head of `
 | `run_stage.py`, `job.json`, `run_on_gpu.sh` | Run one stage of the design in a GPU container and serve the results over HTTP. `python3 run_stage.py --dry-run` prints the plan |
 | `chain.py` | Runs the job of `job.json`, then every job with a new id that appears on the main branch, in one container. `python3 chain.py --self-check` |
 | `harbor_stage.py`, `job.harbor-smoke.json` | A smoke test for a possible move to terminal tasks: two open models on 20 fixed OpenThoughts-TBLite tasks through Harbor, with Daytona sandboxes. Not part of the poker work. `python3 harbor_stage.py --self-check` |
+| `forks_stage.py`, `replay_agent.py`, `fork_probe.py`, `job.forks.json` | Exploratory: replay agent runs from a middle step to find the step that decided the outcome, and test a lesson from that state. `python3 forks_stage.py --self-check`, `python3 replay_agent.py --self-check` |
 | `fetch_results.py` | Copies the served results to a local folder before the container is stopped |
 | `test_system.py` | Checks of the system, the plan, the copier and the contract with the referee, against a fake model server |
 | `headroom.py` | A stand-alone model of the game. It shows what simple policies win against the two opponents (`results-tables/headroom.md`) |

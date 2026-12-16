@@ -51,6 +51,5 @@ The app bills until it is stopped. A stop destroys the results: copy first.
 - No outward action without Daniel. Drafts go to `docs/HELD.md`.
 
 ## Known broken or unverified
-- `test_system.py` fails with `KeyError: 'configs'` while `job.json` is a Harbor job: it reads the active job and expects a poker job. Not fixed yet.
 - The extra tries of `fork_probe.py` (region us, own VM snapshot) have not run against the real platform.
 - Costs for 14B models are scaled from 4B timings, not measured.

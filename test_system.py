@@ -5,7 +5,7 @@ Run: python3 test_system.py              about 2 seconds
      python3 test_system.py --rehearse   also plays the stages "controls+gate", "test" and "learn" through run_stage.py with a stand-in
                                          benchmark and the fake model server, then runs the referee on the result (about two minutes)
 """
-import importlib, importlib.util, json, random, shutil, subprocess, sys, tempfile, time, types, urllib.request
+import importlib, importlib.util, json, os, random, shutil, subprocess, sys, tempfile, time, types, urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -231,7 +231,9 @@ def test_model_arms(System, mod):
 
 
 def test_plan_and_contract(mod):
+    os.environ["STAGE_JOB"] = str(HERE / "job.poker-learn.json")     # the active job.json may be a job of another stage
     stage, referee = load_file("run_stage"), load_file("referee")
+    del os.environ["STAGE_JOB"]
     both = list(referee.OPPONENTS)
     assert stage.HANDS == referee.HANDS and stage.EVAL_HANDS == referee.EVAL_HANDS and stage.EVAL_SEED_SHIFT == referee.EVAL_SEED_SHIFT
     n = len(stage.TEST_SEEDS)                             # 20 in plan A, 12 in plan B: always the first seeds the referee knows

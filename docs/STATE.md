@@ -25,6 +25,7 @@ Job `probe-2` is the active `job.json`: the fork probe alone, in region us and w
 ## What exists
 - `docs/process-review.md`, `docs/research/`: phase 1, and `2026-12-16-replay-from-a-middle-step.md` (prior work on replay; same-state replay as a gate for lessons is not new). `docs/design.md`: the pre-registration with amendment 1.
 - `referee.py`: frozen, SHA-256 in `docs/DECISIONS.md`. `phase2_tables.py`: the second code path.
+- `harbor_tables.py`: tables of the Harbor jobs from their summary files; `results-tables/harbor-smoke-1.md` is the first. `job.poker-learn.json`: the poker job that `test_system.py` reads.
 - `results/phase2/stage01` and `explore01` (git-ignored). `results-tables/`: tables, referee outputs and evidence hashes for both.
 - `lora_online/scripts.py`: the two card-reading scripts used by `teach`, `script` and `script_other`.
 

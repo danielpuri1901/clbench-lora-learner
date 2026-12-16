@@ -2,6 +2,14 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-16] fix | The poker test reads its own job file; the Harbor tables come from a script
+What: `test_system.py` failed with `KeyError: 'configs'` since `job.json` became a Harbor job, because the test read the active job. The poker job of commit 8d80e92 is back as `job.poker-learn.json` and the test reads it. `python3 test_system.py` passes.
+New `harbor_tables.py`: it turns a Harbor job's summary files into a Markdown table with 95% Wilson intervals, and Fisher's exact test for the lesson test. Its self-check passes.
+`results-tables/harbor-smoke-1.md` is its output for `smoke-1`: counts, times and task names only.
+Why: a red test hides the next real failure, and a number in a report must come from a script, not from a chat message.
+Cost: none.
+Next: `python3 -I harbor_tables.py forks results/harbor/forks-1` after the fork job is copied.
+
 ## [2026-12-16] run | Job `smoke-1` finished: 32B agent model 10 of 18, 8B agent model 5 of 14. Fork job `forks-1` started
 What: app `memory-arms`, job `smoke-1`, started 00:58:22 UTC, ended 03:32:19 UTC with exit code 0 (2.57 hours). Copied to `results/harbor/smoke-1` (57 files, git-ignored).
 Preflight: 2 of 2 oracle tasks passed on Daytona, so sandboxes, package installs and result parsing work on this tier.

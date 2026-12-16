@@ -2,6 +2,18 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-16] probe | E2B as a second sandbox provider: 10 sandboxes at once on the free plan, and Harbor 0.28.0 supports it
+What: read-only check after Daniel chose "Check E2B limit".
+- E2B docs (`docs.e2b.dev/billing`, `e2b.dev/pricing`): the Hobby plan allows 10 running sandboxes at once, 1 new sandbox per second, at most 1 hour of continuous run time, and up to 8 vCPU and 8 GiB memory per sandbox. It needs no card and has a one-time credit of 100 USD.
+- The limit is a count per sandbox, not a shared pool as on Daytona tier 1. Ten TBLite sandboxes fit at once whatever each task declares (no task asks for more than 4 vCPU and 8 GiB).
+- Harbor v0.28.0 has an E2B environment (`src/harbor/environments/e2b.py`, extra `harbor[e2b]`, env var `E2B_API_KEY`). It builds a template from the task's Dockerfile with the task's cpus and memory, and it waits for a free slot when the account is at its limit.
+- Price from the pricing page: 2 vCPU and 4 GiB cost about 0.17 USD per sandbox hour.
+- Not confirmed: the plan and the credit left of Daniel's account. The E2B console showed its sign-in page, and the session does not sign in.
+- Not checked: the free disk size on Hobby (one page says 25 GiB, another 10 GiB), whether every TBLite image builds on E2B, and the file-state check of replays on E2B.
+Why: the paper-based step needs about 760 runs. At 2.6 sandboxes at once that is about 17 GPU hours; at 10 it is about 4.5 (estimate from the measured 44 runs per hour).
+Cost: 0.
+Next: Daniel decides whether the next run uses E2B. It needs his E2B key as a secret on the Azure app and a preflight before any model run.
+
 ## [2026-12-16] probe | Why runs were slow: the Daytona tier pool, not Harbor. The Azure trial has no quota for frontier models
 What: three read-only checks after Daniel asked why only about 5 sandboxes ran at once and why no hosted frontier model was used.
 - Daytona limits page (`docs/en/limits.md`): tier 1 is one shared pool of 10 vCPU, 10 GiB memory and 30 GiB disk for all running sandboxes. Tier 2 is 100 vCPU, 200 GiB and 300 GiB and needs a linked credit card and a 25 USD top-up.

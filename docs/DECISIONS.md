@@ -2,6 +2,23 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-16] Compute stops. Write-ups come first. The branching run is dropped
+**Who decided.** Daniel, after an independent step-back review that he asked for.
+His words before the review: the texting model "can honestly be closed and finished as a write up, poker and terminal tasks i need to investigate".
+His words after it: "first write ups".
+
+**What the review found** (a fresh reviewer with none of the session's context; the main session checked the first three points).
+- The planned one-round run of Branching Policy Optimization (arXiv 2607.14171, about 760 runs on one A100) is not a test of the paper. The paper trains for 3,000 to 5,000 gradient steps with 128 prompts per batch on 8 A100s (its section 6.1).
+- The fork data of the night does not support it. 2 of 9 middle-step cells had mixed outcomes, and both come from recorded runs that passed, so their pass rate had to rise toward the end.
+- 8 of the 9 agent failures of the 8B model in the smoke test were timeouts.
+- Spending went on after stop signals: the learner run after the gate stop, and a lesson test known to be too small.
+
+**Decision.**
+1. No GPU run and no sandbox run until Daniel asks for one.
+2. Order of work: the public post about the texting model (repo `daniel-llm`), then the poker write-up (scope questions first).
+3. The terminal-task track is paused. Daniel investigates it himself before any new experiment.
+4. Before any new experiment: one question, one paper, one number that decides it, written here first.
+
 ## [2026-12-16] Job `forks-2`: the fork test again with the 8B agent model, in the time that is left
 **Status.**
 Exploratory. Written at 05:55 UTC, after `forks-1` and `probe-2` ended and before `forks-2` starts.

@@ -30,12 +30,12 @@ Reading: the restore works; pass-rate curves exist for 2 of 5 task and model pai
 - `results/phase2/stage01` and `explore01` (git-ignored) and their tables in `results-tables/`.
 - `job.poker-learn.json`: the poker job that `test_system.py` reads.
 
-## Next (all wait for Daniel)
-1. He picks the next experiment: the paper-based step (train an adapter on sibling runs from one state, Branching Policy Optimization, arXiv 2607.14171), a bigger lesson test, or stop here.
-   The limit for either is sandboxes at once: Daytona tier 1 is a pool of 10 vCPU, 10 GiB and 30 GiB; tier 2 needs a card and a 25 USD top-up (his decision). E2B Hobby allows 10 sandboxes at once without a card, and Harbor 0.28.0 has an E2B environment (not tried, his account not confirmed).
-   A frontier model through the Azure trial is not possible: its Foundry quota is 0 tokens per minute for every Claude, GPT, Grok and DeepSeek model (read 2026-12-16).
-2. `WRITEUP.md` only after he has been asked about scope and structure.
-3. Azure: delete the apps and cancel the trial (reminder 2026-12-18; the credit ends about 2026-12-22).
+## Next (decided 2026-12-16: compute stops, write-ups first)
+1. Public post about the texting model (repo `daniel-llm`): outline agreed, draft in work, Daniel reviews before anything is published.
+2. Poker write-up: ask Daniel about scope and structure first. Claim proposed by the step-back review: the benchmark's gain rewarded a collapsed learner; with controls the 4B model learns nothing alone and learns from a scripted teacher.
+3. Terminal tasks: paused. No run of Branching Policy Optimization (not a fair test at our scale, see DECISIONS). Daniel investigates first.
+4. Azure: delete the apps and cancel the trial (reminder 2026-12-18; the credit ends about 2026-12-22).
+Facts for later: Daytona tier 1 is a pool of 10 vCPU, 10 GiB and 30 GiB; E2B Hobby allows 10 sandboxes at once; the Azure trial has no quota for frontier models.
 
 ## How a stage runs
 The app fetches the main branch as a tarball and runs `run_on_gpu.sh`, which runs `chain.py`: the job of `job.json` first.

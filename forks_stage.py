@@ -229,10 +229,10 @@ def main():
         if left >= float(JOB["lesson_minutes"]):
             for t in chosen:
                 entry = report["tasks"][t]
-                if entry["backbone"]["outcome"] == "agent failure" and entry["decisive_after_step"] is not None:
+                if entry["backbone"]["outcome"] == "agent failure" and entry["steps"]:
                     path = write_lesson(t, model, tblite)
                     if path:
-                        k = entry["decisive_after_step"]
+                        k = entry["lesson_step"] = entry["decisive_after_step"] or 0     # no drop anywhere: the lesson goes to the start
                         lessons.update({f"{t}__k{k:02d}_L{r}": (tblite / t, str(trial_file(f"{t}__b", "agent", "steps.json")), k, str(path)) for r in range(repeats)})
             say(f"lessons: {len(lessons)} runs with a lesson, {left:.0f} minutes left")
             if lessons:
@@ -240,7 +240,7 @@ def main():
                 for t in chosen:
                     entry, mine = report["tasks"][t], [n for n in lessons if n.startswith(f"{t}__")]
                     if mine:
-                        k, with_lesson = entry["decisive_after_step"], cell(mine)
+                        k, with_lesson = entry.pop("lesson_step"), cell(mine)
                         entry["lesson"] = {"step": k, "without": [entry["steps"][k]["passed"], entry["steps"][k]["measured"]],
                                            "with": [with_lesson["passed"], with_lesson["measured"]]}
                         say(f"lesson {t} at step {k}: without {entry['lesson']['without'][0]}/{entry['lesson']['without'][1]}, "

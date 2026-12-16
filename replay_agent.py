@@ -105,10 +105,11 @@ class ReplayAgent(BaseAgent):
             output = (result.stdout or "") + (result.stderr or "")
         except Exception as why:                             # a command that hangs must not end the run
             return f"[the command did not finish: {type(why).__name__}]", cwd
-        end = re.search(r"\n?__END__ (\d+) (.*)\n?\s*$", output)
-        if not end:                                          # the block left the shell (exit) or bash is missing
+        ends = list(re.finditer(r"^__END__ (\d+) (.*)$", output, re.M))
+        if not ends:                                         # the block left the shell (exit) or bash is missing
             return output.strip() or "[no output]", cwd
-        output = output[:end.start()].strip() or "[no output]"
+        end = ends[-1]                                       # the marker line is taken out wherever the two output streams put it
+        output = (output[:end.start()] + output[end.end():]).strip() or "[no output]"
         return (output if end[1] == "0" else f"{output}\n[exit code {end[1]}]"), end[2].strip() or cwd
 
     async def state(self, environment, start_dir):
@@ -265,15 +266,19 @@ def self_check():
         zero, _ = play(root / "c", root / "c-logs", replay_path=str(root / "a-logs/steps.json"), k=0)
         assert zero["replay"] is None and len(zero["steps"]) == 6, "k = 0 is a plain fresh run"
 
-        class Stuck(Local):                                  # a command that hangs, and a server that refuses
+        class Stuck(Local):                                  # a command that hangs; and text on the error stream after the marker
             async def exec(self, command, **options):
                 if "seq 1 3000" in command:
                     raise TimeoutError
-                return await super().exec(command, **options)
+                result = await super().exec(command, **options)
+                result.stderr = "a warning of the outer shell\n"
+                return result
         agent = ReplayAgent(logs_dir=root / "f-logs", api_base=base, model="m")
         (root / "f").mkdir()
         asyncio.run(agent.run("x", Stuck(root / "f"), None))
-        assert "did not finish: TimeoutError" in json.loads((root / "f-logs/steps.json").read_text())["steps"][3]["observation"]
+        stuck = json.loads((root / "f-logs/steps.json").read_text())["steps"]
+        assert "did not finish: TimeoutError" in stuck[3]["observation"] and stuck[1]["cwd"].endswith("/f/work") and "__END__" not in stuck[1]["observation"]
+        assert stuck[1]["observation"].endswith("a warning of the outer shell"), stuck[1]["observation"]
     server.shutdown()
     print("replay_agent self-check pass")
 

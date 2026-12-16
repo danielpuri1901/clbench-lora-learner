@@ -2,6 +2,15 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-16] prep | Harbor smoke stage and the job chain are on main; nothing has run
+What: `harbor_stage.py` (the smoke stage), `job.harbor-smoke.json` (its job, not active), `chain.py` (runs one job after another in one container), small changes in `run_stage.py`, `run_on_gpu.sh` and `test_system.py`. `job.json` is unchanged: stage `learn`.
+Read, not installed: Harbor v0.28.0 source (result files, CLI, terminus-2, Daytona environment, error table), OpenThoughts-Agent eval configs, both model cards, Daytona's limits pages, PyPI metadata.
+Checks on this Mac, all without Harbor, vLLM or a GPU: `harbor_stage.py --self-check` (summary code on a hand-made Harbor result folder, then the whole stage with stand-ins for harbor and vllm, then three early failures), `chain.py --self-check` (three made-up jobs from a folder that stands in for the main branch), `test_system.py --rehearse`, `bash -n run_on_gpu.sh`.
+The stage's own task reader gave the job file's 20 names from the 100 real `task.toml` files, and matched a TOML parser on all 100.
+Why: Daniel's "Yes, smoke test" and the overnight plan (DECISIONS).
+Cost: none. Projection for the smoke job: 2.3 to 3 A100 hours, 10 to 14 EUR.
+Next: the main session copies the poker results and stops the app. Then it copies `job.harbor-smoke.json` over `job.json`, adds an `"id"`, pushes, sets the env var and starts the app.
+
 ## [2026-12-16] decision | Daniel approved the overnight plan: smoke test, then sandbox fork tests
 What: the plan, its caps and its rules are the newest entry of `docs/DECISIONS.md`.
 The phase 2 agent got two more requirements for the launch path: sandbox limits of the Daytona tier, and running a second job without a restart of the app.

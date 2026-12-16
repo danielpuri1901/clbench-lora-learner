@@ -2,6 +2,76 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-16] How the Harbor smoke test is built, and how jobs chain in one container
+**Why it exists.**
+Daniel wants to move the weight-learning question from poker to terminal tasks run through Harbor.
+The main session asked him: "Want me to run this smoke test on the Azure app memory-arms after tonight's poker run ends, for about 6 to 12 EUR of credit (estimate), or not yet?"
+He answered: "Yes, smoke test".
+The code lives in this repository for now. A new repository follows if the move is confirmed.
+The smoke test trains nothing and is no part of the poker registration.
+
+**What it measures.**
+Two numbers per model on 20 fixed tasks of OpenThoughts-TBLite (100 tasks, commit `f075e46`): the base pass rate and the minutes per task on our GPU.
+Models, the smaller first: `open-thoughts/OpenThinkerAgent-8B-RL`, then `open-thoughts/OpenThinkerAgent-32B`. Agent: Harbor's terminus-2. Sandboxes: Daytona. Model server: vLLM on the A100, bound to 127.0.0.1.
+
+**1. Pins.**
+`harbor[daytona]==0.28.0` (tag v0.28.0, 2026-12-04), `vllm==0.35.0` (2026-12-08; it needs torch 2.14.0, the image has torch 2.14.1 with CUDA 12.6), `uv==0.13.15`, Python 3.12 from uv.
+Both models are pinned by their commit hash on Hugging Face (`job.harbor-smoke.json`).
+
+**2. Tasks come from the task set's GitHub tarball, not from `harbor run -d`.**
+The container has no git, and Harbor fetches registry tasks with git.
+The tarball is the commit that Harbor's registry names for `openthoughts-tblite@2.0`, so the files are the same. Each task runs with `harbor run -p <task folder>`.
+
+**3. The fixed list.**
+Rule: the sorted names of the tasks that one sandbox of the account can hold, then every fifth name, the first 20. No randomness.
+The per-sandbox maximum is 4 vCPU, 8 GiB memory and 10 GiB disk. No task of the 100 asks for more, so none is left out.
+The 20 names are in the job file. The stage computes the rule again from the downloaded task set and stops when the lists differ.
+
+**4. One Harbor process per task, started when the account has room.**
+The Daytona account is tier 1: 10 vCPU, 10 GiB memory and 30 GiB disk over all running sandboxes.
+The stage reads each task's declared resources. A value that is not declared counts as Daytona's default (1 vCPU, 1 GiB, 3 GiB).
+It starts the first waiting task that fits, at most 5 at once. No task's resources are changed.
+Reason: Harbor's `-n` is a fixed number and knows no account totals. With one process per task, "no task starts after the limit" is also exact.
+For the 20 tasks this gives 4 to 5 sandboxes at once in a simulation.
+
+**5. Settings copied from OpenThoughts-Agent** (`hpc/harbor_yaml/eval/configs/dcagent_eval_config*.yaml`, `docs/EVAL_GUIDE.md`, the model cards).
+Context 32,768 tokens, output limit 16,384, proactive summarization threshold 2048, terminal recording off, request timeout 1800 s.
+vLLM without a tool-call parser and without a reasoning parser. Timeout multiplier 1.0. No turn limit.
+No temperature in the request, so the server uses the model's own generation config: temperature 0.6, top_p 0.95, top_k 20.
+Thinking: their config switches it on for base Qwen3 models. The chat template of both models has it on by default, so the stage sends nothing.
+Different from the 32B card on purpose: one attempt per task (card: mean of 3), 20 tasks (card: 100), 4 to 5 sandboxes at once (their preset: 32), 2 retries after an infrastructure error (theirs: 10).
+Not found: which timeout multiplier the card's numbers used (their config says 1.0, the example command in their guide says 2.0), and any evaluation setting for the 8B RL model (its card says its results are "TBD").
+
+**6. Outcome classes.**
+Passed. Agent failure: the reward counts by Harbor's own error table (wrong result, agent timeout, context overflow).
+Infrastructure error: every other error, and a failed task where a blocked package fetch shows in the verifier output or in the agent's terminal output. The cause is named in the summary.
+Stopped by the time limit. Not started.
+Pass rate = passed / (passed + agent failures). The counts of the other classes stand beside it.
+
+**7. Preflight before any model download.**
+The key is set. Then two tasks run with the oracle agent on Daytona and go through the same summary code: Harbor's hello-world (its verifier installs packages with apt, curl and uv) and one made-up task with a pip install in the image build and one in the sandbox.
+Per model, before the 20 tasks: one direct request to vLLM, then hello-world with terminus-2 and the local model.
+Any failure ends the stage with FAILED and the usual last line.
+
+**8. Limits.**
+`max_hours` 3 for the stage. The first model has 55 minutes for its tasks. No task starts in the last 10 minutes of a limit, and tasks that still run at the limit are stopped.
+Harbor's Daytona environment keeps a sandbox alive while a trial runs (a refresh every 60 s, v0.28.0) and creates it as ephemeral, so Daytona deletes it 15 minutes after Harbor is gone.
+After each run the stage also deletes sandboxes that carry this run's label and reports the count. It reports snapshots and deletes none.
+
+**9. The key and the benchmark data.**
+The only secret is the env var `DAYTONA_API_KEY`. It is never printed. vLLM, the installs and the downloads do not get it.
+Harbor's folders and all raw logs stay in a private folder. The served copies are cleaned of the key and then searched for it. If it is still found, the logs and the archive are not served.
+Nothing from the benchmark goes into git. The job file holds 20 task names. A summary holds task names, counts and times.
+
+**10. Jobs chain in one container (`chain.py`).**
+A stop of the app wipes /tmp: the Python environments and the 65 GB model. So the container is not stopped between the night's jobs.
+`run_on_gpu.sh` now starts `chain.py`. It runs the job of `job.json`, then reads the main branch every 2 minutes and runs a job whose `"id"` it has not run yet, with the code of that commit.
+A job runs once, also when it failed. A job file without `"id"` has its stage name as id.
+Each job gets its own folder under the served directory, and one STATUS file has a section per job.
+The deadline is `"chain_deadline_utc"` of the newest job file, default 2026-12-16 06:45 UTC. After it nothing starts, the last line "all sessions finished" is written, and the file DONE.
+Models and Python environments stay on disk between jobs. A model is removed only when another one does not fit.
+Not supported: two poker jobs in one chain. The second would mix its traces with the first.
+
 ## [2026-12-16] Overnight plan: Harbor smoke test, then tests that copy a live sandbox. Caps and rules
 **Who decided.**
 Daniel, to the main session, on the night of 2026-12-15 to 2026-12-16.

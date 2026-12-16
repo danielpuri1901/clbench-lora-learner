@@ -14,6 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # A rehearsal (test_system.py --rehearse) points these at temporary folders with a stand-in benchmark and uses a fake model server.
 REHEARSAL = "STAGE_CLB" in os.environ
+CHAINED = os.environ.get("STAGE_CHAINED") == "1"            # started by chain.py: it serves the results, and this stage exits at its end
 JOB = json.loads(Path(os.environ.get("STAGE_JOB", HERE / "job.json")).read_text())
 BENCH = "5f8c50eb1e84b2eda2ef4faff757dfc812a0ea26"          # benchmark commit, fixed in docs/design.md
 OPPONENTS = ("calling_station", "fit_or_fold")
@@ -28,7 +29,8 @@ HOME, OUT = Path(os.environ.get("STAGE_HOME", "/tmp/home")), Path(os.environ.get
 CLB = Path(os.environ.get("STAGE_CLB", f"/tmp/continual-learning-bench-{BENCH}"))
 APP = os.environ.get("CONTAINER_APP_NAME", "memory-arms")   # set by Azure Container Apps
 TIMES, FAILED, SKIPPED, LOCK = [], [], [], threading.Lock()
-DEADLINE = time.time() + 3600 * float(JOB.get("max_hours", 1000))   # no chain starts after this; the app still bills until it is stopped
+DEADLINE = min(time.time() + 3600 * float(JOB.get("max_hours", 1000)),  # no chain of sessions starts after this; the app still bills
+               float(os.environ.get("STAGE_DEADLINE", "inf")))          # until it is stopped. chain.py passes its own deadline
 
 
 def session(arm, opponent, seed, config="", mode="online", trained_on=None, train_seed=None):
@@ -105,8 +107,9 @@ def params(s, port):
 def say(*parts):
     line = f"{time.strftime('%H:%M:%S', time.gmtime())} {' '.join(str(p) for p in parts)}"
     with LOCK:
-        with open(OUT / "STATUS", "a") as f:
-            f.write(line + "\n")
+        for target in [OUT / "STATUS"] + [Path(x) for x in [os.environ.get("STAGE_STATUS_ALSO")] if x]:   # chain.py keeps one STATUS for all jobs
+            with open(target, "a") as f:
+                f.write(line + "\n")
     print(line, flush=True)
 
 
@@ -117,7 +120,7 @@ def fail(*parts):
     except Exception as why:
         say(f"could not pack the traces: {type(why).__name__}: {why}")
     (OUT / "FAILED").touch()
-    while not REHEARSAL:                                  # keep serving the logs until the app is stopped
+    while not REHEARSAL and not CHAINED:                  # keep serving the logs until the app is stopped
         time.sleep(3600)
     os._exit(1)
 
@@ -310,6 +313,9 @@ def pack():
 
 
 def main():
+    if JOB["stage"].startswith("harbor"):                 # the terminal-task smoke test has its own file and its own job keys
+        import harbor_stage
+        return harbor_stage.run()
     opponents = JOB["apps"].get(APP, [])
     cpu, chains = plan(JOB["stage"], opponents) if opponents else ([], [])
     dtype = JOB.get("dtype", "auto")                      # the 4B model runs in float32 since the probe of 2026-12-15
@@ -327,7 +333,7 @@ def main():
     for folder in (HOME, OUT / "logs"):
         folder.mkdir(parents=True, exist_ok=True)
     os.environ.update(HOME=str(HOME), PATH=f"{HOME}/.local/bin:{os.environ['PATH']}", PYTHONUNBUFFERED="1")
-    if not REHEARSAL:
+    if not REHEARSAL and not CHAINED:
         subprocess.Popen([sys.executable, "-m", "http.server", "8080", "--directory", str(OUT)],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     say(f"start app={APP} stage={JOB['stage']} opponents={opponents} model={JOB['model']} seeds={len(TEST_SEEDS)} "
@@ -428,5 +434,5 @@ def main():
 
 if __name__ == "__main__":
     main()
-    while "--dry-run" not in sys.argv and not REHEARSAL:  # keep serving the results until the app is stopped
+    while "--dry-run" not in sys.argv and not REHEARSAL and not CHAINED:  # keep serving the results until the app is stopped
         time.sleep(3600)

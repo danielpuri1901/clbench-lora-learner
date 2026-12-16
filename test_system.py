@@ -467,6 +467,10 @@ def rehearse():
                      "script minus script_other", "teach minus script, calling_station", "Share of the student's decisions"):
             assert want in tables.stdout, f"the tables lack {want!r}"
         print(tables.stdout[tables.stdout.index("# Exploratory run"):])
+    # The terminal-task smoke stage has its own check: a hand-made Harbor result folder, then the stage with stand-ins.
+    for script in ("chain.py", "harbor_stage.py"):        # the launcher that runs job after job, and the stage through that launcher
+        check = subprocess.run([sys.executable, str(HERE / script), "--self-check"], capture_output=True, text=True, timeout=600)
+        assert check.returncode == 0 and "self-check pass" in check.stdout, check.stdout[-2000:] + check.stderr[-2000:]
     print("rehearsal pass")
 
 

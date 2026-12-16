@@ -1,6 +1,19 @@
 # Ledger
 
-Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
+Append-only, newest first. Entry format: `## [2026-12-16] run | Stage `learn` finished: 156 sessions, 0 failed. Own-hindsight learner shows no learning, the perfect-teacher control does
+What: app `memory-arms`, commit 8d80e92, started 16:43:44 UTC on 2026-12-15, all sessions finished 00:51:09 UTC, stopped by the main session at about 00:55 UTC.
+Copied to `results/phase2/explore01` (317 files, 156 slim traces, raw archive 10,490,239 bytes, same size as on the server).
+Result, exploratory, outside the registration: `referee.py results/phase2` exit 1, "no learning detected" for `sd`.
+`sd` minus the best single fixed policy: -0.64 [-0.96, -0.33] big blinds per hand, 12 seeds. Swap test -0.23 [-0.58, +0.11].
+`teach` (same learner, target from the script), 6 seeds: minus `none` +1.14 [+0.62, +1.66] against the calling station and +0.58 [+0.09, +1.07] against fit or fold. Swap test +0.82 [+0.25, +1.38].
+`teach` minus the best single fixed policy: +0.67 [-0.02, +1.36]. It stays far below the script itself against the calling station (-2.20 [-3.59, -0.81]).
+The student's share of decisions equal to the script rose from 49% to 64% and from 60% to 74% over 200 hands.
+Outputs: `results-tables/phase2-explore-referee.txt` and `results-tables/phase2-explore.md` (second code path).
+Why it matters: the update path can learn opponent-specific play from a good target. With the 4B model's own hindsight as the target it does not.
+Cost: 8.2 A100 hours, about 37 EUR (estimate; the portal lags).
+Next: evidence hashes and `WRITEUP.md` for poker. The app now runs job `smoke-1` (started 00:58:22 UTC).
+
+## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
 ## [2026-12-16] prep | Fork job `forks-1` is on main; nothing has run
 What: `replay_agent.py` (a Harbor agent that can start in the middle of a recorded run), `forks_stage.py` (probe, backbones, replays, lessons, summary), `fork_probe.py` (can Daytona copy a live sandbox), `job.forks.json` (not active). `harbor_stage.py` was split into reusable parts; its behaviour and its self-check are unchanged.

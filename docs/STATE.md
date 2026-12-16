@@ -32,7 +32,7 @@ Reading: the restore works; pass-rate curves exist for 2 of 5 task and model pai
 
 ## Next (decided 2026-12-16: compute stops, write-ups first)
 1. Public post about the texting model (repo `daniel-llm`): outline agreed, draft in work, Daniel reviews before anything is published.
-2. Poker write-up: ask Daniel about scope and structure first. Claim proposed by the step-back review: the benchmark's gain rewarded a collapsed learner; with controls the 4B model learns nothing alone and learns from a scripted teacher.
+2. Poker write-up: ask Daniel about scope and structure first. Use only the claims that the audit of 2026-12-16 leaves standing (`docs/research/2026-12-16-paper-audit.md`): the gain rewards a collapse for a weak model; an action-only, ungated hindsight target gave no learning; the update rule learns from a scripted teacher.
 3. Terminal tasks: paused. No run of Branching Policy Optimization (not a fair test at our scale, see DECISIONS). Daniel investigates first.
 4. Azure: delete the apps and cancel the trial (reminder 2026-12-18; the credit ends about 2026-12-22).
 Facts for later: Daytona tier 1 is a pool of 10 vCPU, 10 GiB and 30 GiB; E2B Hobby allows 10 sandboxes at once; the Azure trial has no quota for frontier models.

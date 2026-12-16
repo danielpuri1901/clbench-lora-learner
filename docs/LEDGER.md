@@ -2,6 +2,19 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-16] research | Audit against the full papers: the poker learner and the fork tests were not the papers' procedures
+What: Daniel asked whether the experiments were built from the full papers. They were not. Readers then read each paper in full and compared it with our design, code and tables.
+Result: `docs/research/2026-12-16-paper-audit.md`.
+- Benchmark use: a different procedure on the same environment code (other schedule, a menu of four letters, a small model).
+- Learner: we ran the action-only hindsight configuration that ASCENT's own ablation reports as failing, without its success gate.
+- The claim "learns nothing" is narrowed to: an action-only, ungated hindsight target from a 4B model gave no learning of the opponent. The perfect-teacher result stands.
+- "The benchmark's gain rewards collapse" holds for a weak model and is not shown for the models the paper tested.
+- Fork tests: a measurement only. One statement holds: replay restores the file state, 68 of 68.
+The audit of the texting model is in the private repo `daniel-llm` (`docs/paper-audit.md`): one of five stages was a fair run.
+Why: a write-up must claim only what the runs support.
+Cost: 0.
+Next: no redo without Daniel. A faithful learner redo needs 26 to 46 A100 hours and does not fit the credit. A teacher probe of about 0.5 hours fits.
+
 ## [2026-12-16] probe | E2B as a second sandbox provider: 10 sandboxes at once on the free plan, and Harbor 0.28.0 supports it
 What: read-only check after Daniel chose "Check E2B limit".
 - E2B docs (`docs.e2b.dev/billing`, `e2b.dev/pricing`): the Hobby plan allows 10 running sandboxes at once, 1 new sandbox per second, at most 1 hour of continuous run time, and up to 8 vCPU and 8 GiB memory per sandbox. It needs no card and has a one-time credit of 100 USD.

@@ -18,6 +18,7 @@ The share of replays that differ is reported. It says how far test B can be trus
 **2. The agent is a thin loop of our own (`replay_agent.py`), loaded by Harbor with `-a replay_agent:ReplayAgent`.**
 One command block per step, run with `environment.exec` in a new non-interactive bash. The working directory is kept between steps; shell variables are not.
 Output cut to 4000 characters, at most 40 steps, at most 4096 new tokens per reply, a stop before the context of 32,768 tokens is full.
+The agent also stops itself after 12 minutes, so one long run cannot hold up the job. The chosen tasks took under 8 minutes of agent time in the smoke test.
 Harbor still builds the sandbox, enforces the task's time limit, runs the verifier and writes the result.
 This loop is not terminus-2. Its pass rates must not be compared with the smoke test's or with a model card.
 

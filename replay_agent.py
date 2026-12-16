@@ -3,7 +3,7 @@
 Harbor loads it with  -a replay_agent:ReplayAgent  (this folder must be on PYTHONPATH). Harbor still builds the sandbox,
 runs the verifier and writes result.json. The agent is one loop:
   the model proposes one shell command per step, the command runs in the sandbox, its output is cut to a fixed length,
-  until the model says done, the step limit, or the task's own time limit.
+  until the model says done, the step limit, the agent's own time limit, or the task's time limit.
 After every step it saves <trial>/agent/steps.json: the model's reply, the command, the output as the model saw it,
 the working directory and a hash of the task's files. That file is task text and model text: never for git.
 
@@ -85,14 +85,15 @@ class ReplayAgent(BaseAgent):
         return "1"
 
     def __init__(self, logs_dir=None, model_name=None, api_base="http://127.0.0.1:8000/v1", model="", replay_path=None, k=0,
-                 lesson_path=None, step_limit=40, output_chars=4000, max_tokens=4096, command_seconds=120, context_tokens=32768, **kwargs):
+                 lesson_path=None, step_limit=40, output_chars=4000, max_tokens=4096, command_seconds=120, context_tokens=32768, minutes=0,
+                 **kwargs):
         if BaseAgent is not object:
             super().__init__(logs_dir=logs_dir, model_name=model_name, **kwargs)
         self.logs_dir = Path(logs_dir)
         self.api_base, self.model, self.k = api_base, model, int(k)
         self.replay_path, self.lesson_path = replay_path, lesson_path
         self.step_limit, self.output_chars, self.max_tokens = int(step_limit), int(output_chars), int(max_tokens)
-        self.command_seconds, self.context_tokens = int(command_seconds), int(context_tokens)
+        self.command_seconds, self.context_tokens, self.minutes = int(command_seconds), int(context_tokens), float(minutes)
 
     async def setup(self, environment) -> None:
         pass
@@ -128,6 +129,7 @@ class ReplayAgent(BaseAgent):
         (self.logs_dir / "steps.json").write_text(json.dumps(record))
 
     async def run(self, instruction, environment, context) -> None:
+        began_run = time.time()
         start = await environment.exec(command="pwd", timeout_sec=30)
         start_dir = (start.stdout or "").strip().splitlines()[-1].strip() if (start.stdout or "").strip() else "/"
         cwd, steps, times, tokens_in, tokens_out = start_dir, [], [], 0, 0
@@ -153,6 +155,9 @@ class ReplayAgent(BaseAgent):
         while record["end"] is None:
             if len(steps) >= self.step_limit:
                 record["end"] = "step limit"
+                break
+            if self.minutes and time.time() - began_run > 60 * self.minutes:     # the agent's own limit, below the task's limit
+                record["end"] = "time limit of the agent"
                 break
             began = time.time()
             reply, asked, made = await asyncio.to_thread(chat, self.api_base, self.model, messages, self.max_tokens)
@@ -265,6 +270,9 @@ def self_check():
         assert seen[calls][-1]["content"].endswith("A lesson from an earlier failed attempt at this task:\nCheck the file twice.") and fourth["lesson"]
         zero, _ = play(root / "c", root / "c-logs", replay_path=str(root / "a-logs/steps.json"), k=0)
         assert zero["replay"] is None and len(zero["steps"]) == 6, "k = 0 is a plain fresh run"
+        (root / "g").mkdir()
+        short, _ = play(root / "g", root / "g-logs", minutes=1e-6)
+        assert short["end"] == "time limit of the agent" and len(short["steps"]) == 0, short["end"]
 
         class Stuck(Local):                                  # a command that hangs; and text on the error stream after the marker
             async def exec(self, command, **options):

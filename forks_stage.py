@@ -46,7 +46,7 @@ def record(name):
 def agent_command(name, task_dir, model, replay=None, k=0, lesson=None):
     options = {"api_base": f"http://127.0.0.1:{h.PORT}/v1", "model": model["served_name"], "step_limit": JOB["step_limit"],
                "output_chars": JOB["output_chars"], "max_tokens": JOB["reply_tokens"], "command_seconds": JOB["command_seconds"],
-               "context_tokens": JOB["model_info"]["max_input_tokens"]}
+               "context_tokens": JOB["model_info"]["max_input_tokens"], "minutes": JOB["agent_minutes"]}
     if replay:
         options.update(replay_path=replay, k=k)
     if lesson:
@@ -167,12 +167,12 @@ def main():
 
         # A real check for cents: hello-world with the replay agent, plain and then as a replay of its first step.
         hello, soon = probes["hello-world"], lambda minutes: time.time() + 60 * minutes
-        run({"hello__b": (hello, None, 0, None)}, model, soon(15), soon(20))
+        run({"hello__b": (hello, None, 0, None)}, model, soon(8), soon(10))
         first = record("hello__b")
         if not first or not first["steps"]:
             finish(1, reason=f"the replay agent left no steps on hello-world: {h.judge(WORK / 'jobs' / LABEL / 'hello__b')}\n"
                              f"{h.tail(f'harbor-{LABEL}-hello__b.log', 25)}")
-        run({"hello__k1": (hello, str(trial_file("hello__b", "agent", "steps.json")), 1, None)}, model, soon(15), soon(20))
+        run({"hello__k1": (hello, str(trial_file("hello__b", "agent", "steps.json")), 1, None)}, model, soon(8), soon(10))
         second = record("hello__k1") or {}
         outcomes = [h.judge(WORK / "jobs" / LABEL / n)["outcome"] for n in ("hello__b", "hello__k1")]
         report["hello_world"] = {"plain": outcomes[0], "plain_steps": len(first["steps"]), "plain_end": first["end"], "replay": outcomes[1],

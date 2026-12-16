@@ -12,6 +12,7 @@
  ],
  "tasks_per_outcome": 2,
  "max_agent_minutes": 8,
+ "agent_minutes": 12,
  "fallback_tasks": 2,
  "minutes_per_task": 30,
  "lesson_minutes": 20,

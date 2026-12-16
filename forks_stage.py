@@ -105,7 +105,8 @@ def probe():
     python = sys.executable if STAND_INS else str(HOME / "venv-harbor/bin/python")
     env = {**os.environ, "HOME": str(HOME), **({"PYTHONPATH": STAND_INS} if STAND_INS else {})}
     try:
-        subprocess.run([python, str(HERE / "fork_probe.py"), str(result), h.RUN, JOB["vm_snapshot"]], stdout=log, stderr=subprocess.STDOUT, env=env,
+        more = [json.dumps(JOB["probe_extra"])] if JOB.get("probe_extra") else []
+        subprocess.run([python, str(HERE / "fork_probe.py"), str(result), h.RUN, JOB["vm_snapshot"]] + more, stdout=log, stderr=subprocess.STDOUT, env=env,
                        timeout=60 * float(JOB["probe_minutes"]))
     except subprocess.TimeoutExpired:
         say("fork probe: stopped at its time limit")
@@ -149,6 +150,12 @@ def main():
     report = {"exploratory": "Nothing here is a registered result.", "job": JOB, "model": model["repo"], "fork_probe": None, "hello_world": None,
               "task_source": None, "tasks": {}, "replayed_states": None, "run": None}
     write = lambda: (OUT / "summary.json").write_text(json.dumps(report, indent=1))
+    if JOB.get("probe_only"):                                # test A alone, with its extra tries: no model and no task
+        wait_for_vllm()
+        report["fork_probe"] = probe()
+        h.sweep("fork probe")
+        write()
+        finish(0, 1)
 
     # Test A beside the model load. It ends before any task sandbox starts, so both stay inside the account's totals.
     probing = threading.Thread(target=lambda: report.update(fork_probe=probe()), daemon=True)     # it must not hold up an early end of the job
@@ -333,10 +340,15 @@ class Sandbox:
     async def delete(self): self.deleted = True
 class CreateSandboxFromSnapshotParams:
     def __init__(self, **options): self.options = options
+class DaytonaConfig:
+    def __init__(self, **options): self.options = options
 class AsyncDaytona:
-    def __init__(self):
-        self.snapshot = types.SimpleNamespace(get=self.get_snapshot, delete=self.get_snapshot)
-    async def create(self, params=None, timeout=None): return Sandbox()
+    def __init__(self, config=None):
+        self.config, self.snapshot = config, types.SimpleNamespace(get=self.get_snapshot, delete=self.get_snapshot)
+    async def create(self, params=None, timeout=None):
+        if os.environ.get("FAKE_NO_VM_HERE") == "1" and params.options.get("snapshot") == "daytona-vm-small" and not self.config:
+            raise Refused("Snapshot daytona-vm-small is not available in region eu")
+        return Sandbox()
     async def get_snapshot(self, name): return name
     async def close(self): pass
 '''
@@ -418,6 +430,17 @@ def self_check():
         cells = [c for task in report["tasks"].values() for c in task["steps"].values()]
         assert cells and sum(c["measured"] for c in cells) < 4 * len(cells), "the time limit cut the replays, and the counts say so"
         assert report["run"]["stopped_by_the_time_limit"] + report["run"]["not_started"] > 0, report["run"]
+
+        # Test A alone: the default region has no VM snapshot, the extra try in another region works. No model starts.
+        (root / "job.json").write_text(json.dumps({**job, "probe_only": True, "probe_extra": {"targets": ["us"]}}))
+        ran = subprocess.run([sys.executable, str(HERE / "run_stage.py")], capture_output=True, text=True, timeout=300,
+                             env={**env, "STAGE_OUT": str(root / "out3"), "STAGE_WORK": str(root / "work" / "forks-check3"), "FAKE_NO_VM_HERE": "1"})
+        status, report = (root / "out3" / "STATUS").read_text(), json.loads((root / "out3" / "summary.json").read_text())
+        print(status)
+        steps = report["fork_probe"]["a1_hot_fork"]
+        assert ran.returncode == 0 and (root / "out3" / "DONE").exists() and not report["tasks"] and "starting vLLM" not in status, ran.stderr[-2000:]
+        assert steps[0]["ok"] is False and "not available in region" in steps[0]["message"], steps[0]
+        assert steps[1] == {**steps[1], "step": "create a VM sandbox from daytona-vm-small in region us", "ok": True} and steps[-1]["ok"], steps
     print("forks_stage self-check pass")
 
 

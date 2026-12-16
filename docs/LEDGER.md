@@ -2,6 +2,21 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-16] run | Job `smoke-1` finished: 32B agent model 10 of 18, 8B agent model 5 of 14. Fork job `forks-1` started
+What: app `memory-arms`, job `smoke-1`, started 00:58:22 UTC, ended 03:32:19 UTC with exit code 0 (2.57 hours). Copied to `results/harbor/smoke-1` (57 files, git-ignored).
+Preflight: 2 of 2 oracle tasks passed on Daytona, so sandboxes, package installs and result parsing work on this tier.
+Agent terminus-2, 20 fixed OpenThoughts-TBLite tasks, one attempt each, at most 5 sandboxes at once:
+- OpenThinkerAgent-8B-RL: 18 started, 5 passed of 14 measured (0.357). 9 agent failures (8 timeouts, 1 wrong result), 2 infrastructure errors, 2 cut by the job's window, 2 not started. 9.2 minutes per task, 187 output tokens per second. A 100-task pass: about 5.7 hours, about 26 EUR.
+- OpenThinkerAgent-32B: 20 started, 10 passed of 18 measured (0.556). 8 agent failures (6 timeouts, 2 wrong results), 2 infrastructure errors. 14.2 minutes per task, 38.7 output tokens per second. A 100-task pass: about 7.0 hours, about 32 EUR.
+- The infrastructure errors are a fetch inside the agent's steps that the Daytona tier blocks. No sandbox was left behind.
+The published TBLite number for the 32B model is 41.3% over 100 tasks; 18 tasks cannot confirm or contradict it.
+Then `forks-1` started at 03:38:21 UTC with the settings of the decision entry of 03:40 UTC (commit dbed001).
+Its probe: the VM snapshot `daytona-vm-small` is not available in region eu, so no live fork yet; the cold copy of a container sandbox works (snapshot 11.9 s, new sandbox 4.0 s and 1.5 s).
+Job `probe-2` is queued behind it (decision entry of 03:45 UTC).
+Why it matters: both models are off the floor on terminal tasks, so a learning experiment has room in both directions. The sandbox tier, not the GPU, sets the speed: about 4 sandboxes ran at once.
+Cost: 2.57 A100 hours, about 11.6 EUR (estimate; the portal lags). Credit left about 81 EUR (estimate). Daytona: not read yet.
+Next: copy `/forks-1/` and `/probe-2/`, stop the app by 07:00 UTC, check Daytona for leftovers.
+
 ## [2026-12-16] check | The `learn` entry below was checked against the outputs; evidence hashes and a research note added
 What: `python3 -I referee.py results/phase2` gives exit 1 and the same text as `results-tables/phase2-explore-referee.txt`. `python3 -I phase2_tables.py results/phase2` gives the same text as `results-tables/phase2-explore.md`. Both were run again on the copied data.
 Every number in the entry below matches these two outputs and the copied STATUS: 156 sessions, 0 failed, 317 files, 156 slim traces, archive 10,490,239 bytes, start 16:43:44 and end 00:51:09 UTC, and all intervals. No correction is needed.

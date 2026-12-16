@@ -1,7 +1,10 @@
 """Platform probe of the fork stage: can a live Daytona sandbox be copied? Exploratory. It runs in Harbor's Python,
 which has the Daytona client (the 0.x line that Harbor pins).
 
-    python fork_probe.py <result.json> <run label> <vm snapshot>
+    python fork_probe.py <result.json> <run label> <vm snapshot> [<more tries as JSON>]
+
+More tries, used only when the first try cannot create a VM sandbox: {"targets": ["us"], "vm_image": "ubuntu:22.04"}.
+Each target is a region to create the VM sandbox in. vm_image makes a VM snapshot of our own from that image, in the default region.
 
 A1 hot fork:  a Linux VM sandbox with a counter process and a file; 4 forks; in each fork: does the process live and go on from
               the fork point, is the file there, is a write in one fork absent in another; seconds per fork.
@@ -13,6 +16,8 @@ Everything the probe creates carries the run label and is deleted at the end.
 import asyncio, json, os, sys, time, urllib.error, urllib.request
 
 RESULT, RUN, VM_SNAPSHOT = sys.argv[1], sys.argv[2], sys.argv[3]
+EXTRA = json.loads(sys.argv[4]) if len(sys.argv) > 4 else {}
+API = os.environ.get("DAYTONA_API_URL", "https://app.daytona.io/api").rstrip("/")
 OUT = {"a1_hot_fork": [], "a2_cold_copy": [], "deleted_sandboxes": 0, "deleted_snapshots": 0}
 LABELS = {"smoke_run": RUN}
 COUNTER = "nohup sh -c 'i=0; while true; do i=$((i+1)); echo $i > /tmp/counter; sleep 1; done' >/dev/null 2>&1 &"
@@ -39,8 +44,7 @@ async def call(daytona, sandbox, action, name):
     for method in ({"fork": ("fork", "_experimental_fork"), "snapshot": ("create_snapshot", "_experimental_create_snapshot")}[action]):
         if hasattr(sandbox, method):
             return await getattr(sandbox, method)(name), method
-    base = os.environ.get("DAYTONA_API_URL", "https://app.daytona.io/api").rstrip("/")
-    request = urllib.request.Request(f"{base}/sandbox/{sandbox.id}/{action}", json.dumps({"name": name}).encode(),
+    request = urllib.request.Request(f"{API}/sandbox/{sandbox.id}/{action}", json.dumps({"name": name}).encode(),
                                      {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["DAYTONA_API_KEY"]})
     data = json.load(await asyncio.to_thread(lambda: urllib.request.urlopen(request, timeout=180)))
     return (await daytona.get(data["id"]) if action == "fork" else None), "REST"
@@ -55,13 +59,14 @@ async def remove(sandboxes):
             pass
 
 
-async def hot_fork(daytona, params):
+async def hot_fork(daytona, params, snapshot=VM_SNAPSHOT, where=""):
+    """Returns True when the VM sandbox was created, so the caller knows whether another try makes sense."""
     test, made = "a1_hot_fork", []
     try:
         began = time.time()
-        source = await daytona.create(params=params(snapshot=VM_SNAPSHOT, labels=LABELS, auto_stop_interval=15), timeout=180)
+        source = await daytona.create(params=params(snapshot=snapshot, labels=LABELS, auto_stop_interval=15), timeout=180)
         made.append(source)
-        note(test, f"create a VM sandbox from {VM_SNAPSHOT}", True, seconds=round(time.time() - began, 1))
+        note(test, f"create a VM sandbox from {snapshot}{where}", True, seconds=round(time.time() - began, 1))
         await sh(source, COUNTER + " echo started")
         await sh(source, "echo source > /tmp/probe.txt")
         await asyncio.sleep(4)
@@ -89,9 +94,57 @@ async def hot_fork(daytona, params):
             origin = await sh(source, "cat /tmp/only_0 2>/dev/null || echo absent")
             note(test, "a write in one fork is not seen in another fork or in the source", other == "absent" and origin == "absent")
     except Exception as why:
-        note(test, "stopped", False, **refusal(why))
+        note(test, f"stopped{where}", False, **refusal(why))
     finally:
         await remove(made)
+    return bool(made)
+
+
+async def more_hot_forks(daytona, params):
+    """A1 again after the first try could not create a VM sandbox: other regions first, then a VM snapshot of our own."""
+    test = "a1_hot_fork"
+    for target in EXTRA.get("targets", []):
+        other = None
+        try:
+            from daytona import DaytonaConfig
+            other = type(daytona)(DaytonaConfig(api_key=os.environ["DAYTONA_API_KEY"], api_url=API, target=target))
+            if await asyncio.wait_for(hot_fork(other, params, where=f" in region {target}"), 330):
+                return
+        except asyncio.TimeoutError:
+            note(test, f"time limit in region {target}", False, seconds=330)
+        except Exception as why:
+            note(test, f"client for region {target}", False, **refusal(why))
+        finally:
+            try:
+                await other.close()
+            except Exception:
+                pass
+    image, name = EXTRA.get("vm_image"), f"probe-{RUN}-vm"
+    if not image:
+        return
+    try:
+        began, state = time.time(), None
+        request = urllib.request.Request(f"{API}/snapshots", json.dumps({"name": name, "imageName": image, "sandboxClass": "linux-vm"}).encode(),
+                                         {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["DAYTONA_API_KEY"]})
+        await asyncio.to_thread(lambda: urllib.request.urlopen(request, timeout=120).read())
+        while time.time() - began < 420:
+            state = str(getattr(await daytona.snapshot.get(name), "state", "")).lower().split(".")[-1]
+            if state == "active" or "fail" in state or "error" in state:
+                break
+            await asyncio.sleep(5)
+        note(test, f"make a VM snapshot from {image}", state == "active", state=state, seconds=round(time.time() - began, 1))
+        if state == "active":
+            await asyncio.wait_for(hot_fork(daytona, params, snapshot=name, where=" (our own VM snapshot)"), 330)
+    except asyncio.TimeoutError:
+        note(test, "time limit with our own VM snapshot", False, seconds=330)
+    except Exception as why:
+        note(test, f"make a VM snapshot from {image}", False, **refusal(why))
+    finally:
+        try:
+            await daytona.snapshot.delete(await daytona.snapshot.get(name))
+            OUT["deleted_snapshots"] += 1
+        except Exception:
+            pass
 
 
 async def cold_copy(daytona, params):
@@ -139,11 +192,14 @@ async def main():
     from daytona import AsyncDaytona, CreateSandboxFromSnapshotParams
     daytona = AsyncDaytona()
     try:
+        made = {}
         for test, seconds in ((hot_fork, 330), (cold_copy, 240)):
             try:
-                await asyncio.wait_for(test(daytona, CreateSandboxFromSnapshotParams), seconds)
+                made[test] = await asyncio.wait_for(test(daytona, CreateSandboxFromSnapshotParams), seconds)
             except asyncio.TimeoutError:
                 note({hot_fork: "a1_hot_fork", cold_copy: "a2_cold_copy"}[test], "time limit of this test", False, seconds=seconds)
+        if EXTRA and made.get(hot_fork) is False:
+            await more_hot_forks(daytona, CreateSandboxFromSnapshotParams)
     finally:
         with open(RESULT, "w") as f:
             json.dump(OUT, f, indent=1)

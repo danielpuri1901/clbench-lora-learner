@@ -2,6 +2,28 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-16] Job `probe-2`: the fork probe again, in another region and with our own VM snapshot
+**Status.**
+Exploratory. Written at 03:45 UTC while `forks-1` runs. `probe-2` is the active `job.json`; the chain starts it when `forks-1` ends.
+
+**Cause.**
+In `forks-1` the probe could not create a VM sandbox: "Snapshot daytona-vm-small is not available in region eu" (status 400).
+That is a refusal of the region's catalogue. It does not say whether this tier can fork a live sandbox.
+The cold copy of a container sandbox worked: snapshot of the stopped sandbox 11.9 s, a new sandbox from it 4.0 s and 1.5 s, files the same.
+
+**Choice.**
+One more probe, with no model and no task (`"probe_only": true`, about 0.5 EUR of GPU app time because the key lives only in that app).
+It tries, in this order and only while no VM sandbox exists yet:
+1. `daytona-vm-small` in the default region, as before.
+2. `daytona-vm-small` with the client's region set to `us`.
+3. A VM snapshot of our own from the image `ubuntu:22.04` (REST route `POST /snapshots` with `"sandboxClass": "linux-vm"`), then a sandbox from it.
+Each step and each refusal is recorded. Everything the probe creates is deleted at the end.
+Source for the snapshot names, the route and the rule "only VM sandboxes fork": Daytona's docs pages on Linux sandboxes and snapshots, read on 2026-12-16.
+
+**Limits.**
+Steps 2 and 3 have not run against the real platform. Step 2 is covered by the self-check with a stand-in; step 3 is not.
+The probe sandboxes hold only a counter and two files that the probe writes.
+
 ## [2026-12-16] Settings of the fork job `forks-1`, fixed before it runs
 **Status.**
 Exploratory. Written at 03:40 UTC, after `smoke-1` ended and before `forks-1` started.

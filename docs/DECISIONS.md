@@ -2,6 +2,26 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-16] Job `forks-2`: the fork test again with the 8B agent model, in the time that is left
+**Status.**
+Exploratory. Written at 05:58 UTC, after `forks-1` and `probe-2` ended and before `forks-2` starts.
+
+**Cause.**
+`forks-1` ended at 05:52:58 UTC and `probe-2` 37 seconds later. The app would wait idle until the stop.
+`forks-1` gave one failed recorded run only, so its lesson test covers one task with 8 runs per arm (1 of 8 against 2 of 8).
+In `smoke-1` the 8B model failed `acl-permissions-inheritance` with a wrong result, so a second failed recorded run is likely.
+
+**Choice.**
+One more fork job, same code, model `otagent-8b-rl`.
+Tasks offered: `acl-permissions-inheritance`, `jsonl-aggregator`, `auth_token_race_condition`, `pandas-etl`. The stage takes the one failed and the two shortest passed tasks of `smoke-1` for this model.
+Repeats 6, checkpoints 0.33 and 0.66, lesson test with 12 minutes kept in reserve.
+The agent's own time limit is 6 minutes, not 12: the 8B model writes about 4 times as many tokens per second, and the job has 36 minutes.
+`max_hours` 0.6 and chain deadline 06:42 UTC, so the app stops before 07:00 UTC and inside the cap of 6 A100 hours.
+
+**Limits.**
+A different model and a shorter agent time limit: its pass rates do not compare cell by cell with `forks-1`.
+If the time ends first, the table shows fewer cells. No run is added after the fact.
+
 ## [2026-12-16] Job `probe-2`: the fork probe again, in another region and with our own VM snapshot
 **Status.**
 Exploratory. Written at 03:45 UTC while `forks-1` runs. `probe-2` is the active `job.json`; the chain starts it when `forks-1` ends.

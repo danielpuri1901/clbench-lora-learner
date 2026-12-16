@@ -1,28 +1,27 @@
 {
- "id": "probe-2",
- "chain_deadline_utc": "2026-12-16T06:45:00Z",
+ "id": "forks-2",
+ "chain_deadline_utc": "2026-12-16T06:42:00Z",
  "stage": "harbor-forks",
- "model": "otagent-32b",
+ "model": "otagent-8b-rl",
  "smoke_job": "smoke-1",
- "repeats": 4,
+ "repeats": 6,
  "checkpoints": [
-  0.25,
-  0.5,
-  0.75
+  0.33,
+  0.66
  ],
  "tasks_per_outcome": 2,
- "max_agent_minutes": 8,
- "agent_minutes": 12,
+ "max_agent_minutes": 12,
+ "agent_minutes": 6,
  "fallback_tasks": 2,
  "minutes_per_task": 30,
- "lesson_minutes": 20,
+ "lesson_minutes": 8,
  "step_limit": 40,
  "output_chars": 4000,
  "reply_tokens": 4096,
  "command_seconds": 120,
- "probe_minutes": 20,
+ "probe_minutes": 10,
  "vm_snapshot": "daytona-vm-small",
- "max_hours": 0.45,
+ "max_hours": 0.6,
  "grace_minutes": 5,
  "least_run_minutes": 15,
  "sandbox": "daytona",
@@ -63,25 +62,9 @@
  "n_tasks": 20,
  "tasks": [
   "acl-permissions-inheritance",
-  "auth_token_race_condition",
-  "bloom-filter-cache-penetration-prevention",
-  "build-merkle-tree-cli-sha512",
-  "container-registry-optimization",
-  "cryptographic-protocol-verifier",
-  "etl_checkpoint_resume_bug",
-  "git-repo-forensics",
-  "image-tile-identification",
   "jsonl-aggregator",
-  "mech-system",
-  "multi-server-configuration",
-  "pandas-etl",
-  "pgn-chess-repair-puzzles",
-  "publisher-market-analysis-v2",
-  "reverse-engineer-stack-vm",
-  "schedule-vacation",
-  "sign-vector-game",
-  "supply-chain-fulfillment",
-  "todos-api"
+  "auth_token_race_condition",
+  "pandas-etl"
  ],
  "agent": "terminus-2",
  "agent_kwargs": [
@@ -117,11 +100,5 @@
    "start_minutes": 20
   }
  ],
- "probe_only": true,
- "probe_extra": {
-  "targets": [
-   "us"
-  ],
-  "vm_image": "ubuntu:22.04"
- }
+ "lesson_reserve_minutes": 12
 }

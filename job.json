@@ -1,14 +1,102 @@
 {
-  "stage": "learn",
-  "model": "Qwen/Qwen3-4B-Instruct-2507",
-  "dtype": "float32",
-  "seeds": 12,
-  "teach_seeds": 6,
-  "workers": 1,
-  "workers_float32": 1,
-  "cpu_workers": 8,
-  "max_hours": 10,
-  "session_timeout": 3600,
-  "apps": {"memory-arms": ["calling_station", "fit_or_fold"]},
-  "configs": {"sd": "lr1.5e-4_m8", "teach": "lr1.5e-4_m8"}
+ "id": "smoke-1",
+ "chain_deadline_utc": "2026-12-16T06:45:00Z",
+ "stage": "harbor-smoke",
+ "max_hours": 3,
+ "grace_minutes": 10,
+ "least_run_minutes": 15,
+ "sandbox": "daytona",
+ "sandbox_limits": {
+  "cpus": 10,
+  "memory_gb": 10,
+  "disk_gb": 30,
+  "at_once": 5
+ },
+ "sandbox_max": {
+  "cpus": 4,
+  "memory_gb": 8,
+  "disk_gb": 10
+ },
+ "sandbox_default": {
+  "cpus": 1,
+  "memory_gb": 1,
+  "disk_gb": 3
+ },
+ "release_seconds": 20,
+ "max_retries": 2,
+ "pins": {
+  "uv": "uv==0.13.15",
+  "python": "3.12",
+  "harbor": "harbor[daytona]==0.28.0",
+  "harbor_tag": "v0.28.0",
+  "vllm": "vllm==0.35.0",
+  "vllm_install_args": [
+   "--torch-backend=auto"
+  ]
+ },
+ "dataset": {
+  "name": "openthoughts-tblite@2.0",
+  "repo": "https://github.com/open-thoughts/OpenThoughts-TBLite",
+  "commit": "f075e463472c7790b85793b392dff1fff20cc0e3"
+ },
+ "every_nth": 5,
+ "n_tasks": 20,
+ "tasks": [
+  "acl-permissions-inheritance",
+  "auth_token_race_condition",
+  "bloom-filter-cache-penetration-prevention",
+  "build-merkle-tree-cli-sha512",
+  "container-registry-optimization",
+  "cryptographic-protocol-verifier",
+  "etl_checkpoint_resume_bug",
+  "git-repo-forensics",
+  "image-tile-identification",
+  "jsonl-aggregator",
+  "mech-system",
+  "multi-server-configuration",
+  "pandas-etl",
+  "pgn-chess-repair-puzzles",
+  "publisher-market-analysis-v2",
+  "reverse-engineer-stack-vm",
+  "schedule-vacation",
+  "sign-vector-game",
+  "supply-chain-fulfillment",
+  "todos-api"
+ ],
+ "agent": "terminus-2",
+ "agent_kwargs": [
+  "proactive_summarization_threshold=2048",
+  "record_terminal_session=false",
+  "llm_kwargs={\"timeout\":1800}"
+ ],
+ "model_info": {
+  "max_input_tokens": 32768,
+  "max_output_tokens": 16384,
+  "input_cost_per_token": 0,
+  "output_cost_per_token": 0
+ },
+ "vllm_port": 8000,
+ "vllm_args": [
+  "--gpu-memory-utilization",
+  "0.95"
+ ],
+ "server_start_minutes": 25,
+ "models": [
+  {
+   "repo": "open-thoughts/OpenThinkerAgent-8B-RL",
+   "revision": "d7167bccf6772ada686ac91c92e5c63165a15892",
+   "served_name": "otagent-8b-rl",
+   "download_gb": 16.4,
+   "start_minutes": 8,
+   "run_minutes": 55
+  },
+  {
+   "repo": "open-thoughts/OpenThinkerAgent-32B",
+   "revision": "65d8a62b87c8d3d34bc45108a7ad87635318db9f",
+   "served_name": "otagent-32b",
+   "download_gb": 65.5,
+   "start_minutes": 20,
+   "run_minutes": 120
+  }
+ ]
 }

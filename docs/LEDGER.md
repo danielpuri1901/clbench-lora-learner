@@ -2,6 +2,17 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-16] probe | Why runs were slow: the Daytona tier pool, not Harbor. The Azure trial has no quota for frontier models
+What: three read-only checks after Daniel asked why only about 5 sandboxes ran at once and why no hosted frontier model was used.
+- Daytona limits page (`docs/en/limits.md`): tier 1 is one shared pool of 10 vCPU, 10 GiB memory and 30 GiB disk for all running sandboxes. Tier 2 is 100 vCPU, 200 GiB and 300 GiB and needs a linked credit card and a 25 USD top-up.
+- Job `forks-1` reached 7 vCPU, 10 GiB and 28 GiB of that pool at its peak. Memory and disk were the limit. Our own setting `at_once: 5` sits on top of the pool.
+- Harbor docs: the standard call is one `harbor run -d <dataset> --env daytona --n-concurrent 100`. We start one `harbor run -n 1` per task and schedule them ourselves, because `-n` knows no account totals. With tier 1 both ways give the same number of sandboxes.
+- The GPU was not the limit: the server gave 42.9 tokens per second (32B) and 75.7 (8B) with 2.6 and 3.9 sandboxes at once.
+- Microsoft Foundry quota page of the trial subscription, "Show all": every Claude, GPT-5, GPT-6, Grok and DeepSeek row shows 0 tokens per minute. Not zero: Llama-3.3-70B-Instruct and Llama-4-Scout with 20,000 tokens per minute each, one embedding model, 10 fine-tuned deployments. Nothing was deployed and no quota was requested.
+Why: the next experiment needs many runs from the same state. The number of sandboxes at once decides how long that takes.
+Cost: 0.
+Next: Daniel decides on Daytona tier 2 (card and 25 USD, against his no-card rule) or another model route. A frontier model through this Azure trial is not possible without a quota request.
+
 ## [2026-12-16] run | Job `forks-2` finished (8B model, one task); the GPU app is stopped; the night's Harbor runs are complete
 What: job `forks-2`, 05:55:35 to 06:11:55 UTC, exit code 0. Copied to `results/harbor/forks-2` (28 files). Table: `results-tables/harbor-forks-2.md`.
 Model OpenThinkerAgent-8B-RL, replay agent, 19 runs, all measured.

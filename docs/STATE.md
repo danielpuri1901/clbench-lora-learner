@@ -31,7 +31,9 @@ Reading: the restore works; pass-rate curves exist for 2 of 5 task and model pai
 - `job.poker-learn.json`: the poker job that `test_system.py` reads.
 
 ## Next (all wait for Daniel)
-1. He reads the morning report and picks: more fork runs (failed recorded runs, a lesson test with 44 or more runs per arm), a frontier API model for the fork tests (no GPU needed), or stop here.
+1. He picks the next experiment: the paper-based step (train an adapter on sibling runs from one state, Branching Policy Optimization, arXiv 2607.14171), a bigger lesson test, or stop here.
+   The limit for either is sandboxes at once: Daytona tier 1 is a pool of 10 vCPU, 10 GiB and 30 GiB; tier 2 needs a card and a 25 USD top-up (his decision).
+   A frontier model through the Azure trial is not possible: its Foundry quota is 0 tokens per minute for every Claude, GPT, Grok and DeepSeek model (read 2026-12-16).
 2. `WRITEUP.md` only after he has been asked about scope and structure.
 3. Azure: delete the apps and cancel the trial (reminder 2026-12-18; the credit ends about 2026-12-22).
 

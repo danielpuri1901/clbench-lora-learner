@@ -1,6 +1,18 @@
 # Ledger
 
-Append-only, newest first. Entry format: `## [2026-12-16] run | Stage `learn` finished: 156 sessions, 0 failed. Own-hindsight learner shows no learning, the perfect-teacher control does
+Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
+
+## [2026-12-16] check | The `learn` entry below was checked against the outputs; evidence hashes and a research note added
+What: `python3 -I referee.py results/phase2` gives exit 1 and the same text as `results-tables/phase2-explore-referee.txt`. `python3 -I phase2_tables.py results/phase2` gives the same text as `results-tables/phase2-explore.md`. Both were run again on the copied data.
+Every number in the entry below matches these two outputs and the copied STATUS: 156 sessions, 0 failed, 317 files, 156 slim traces, archive 10,490,239 bytes, start 16:43:44 and end 00:51:09 UTC, and all intervals. No correction is needed.
+One repair of form, no content changed: the heading of that entry had been inserted inside the line that explains the entry format. The format line and the heading are separate lines again.
+Added `results-tables/phase2-explore-evidence.sha256`: SHA-256 of the 156 slim traces, the raw archive and STATUS of `results/phase2/explore01`. `shasum -a 256 -c` passes for it and for the stage 1 file.
+Added `docs/research/2026-12-16-replay-from-a-middle-step.md`. Its verdict: same-state replay as the acceptance test for a lesson exists already (EvoCUE, arXiv 2609.34988), and weight updates during deployment on coding tasks exist already; a weight update accepted by same-state replays was not found, but that search was incomplete.
+Why: the main session asked for the check, the hashes and the note. `WRITEUP.md` is not written: Daniel wants to be asked about scope first.
+Cost: none.
+Next: tonight's fork job gives the inputs for the formulas in section 6 of the note.
+
+## [2026-12-16] run | Stage `learn` finished: 156 sessions, 0 failed. Own-hindsight learner shows no learning, the perfect-teacher control does
 What: app `memory-arms`, commit 8d80e92, started 16:43:44 UTC on 2026-12-15, all sessions finished 00:51:09 UTC, stopped by the main session at about 00:55 UTC.
 Copied to `results/phase2/explore01` (317 files, 156 slim traces, raw archive 10,490,239 bytes, same size as on the server).
 Result, exploratory, outside the registration: `referee.py results/phase2` exit 1, "no learning detected" for `sd`.
@@ -12,8 +24,6 @@ Outputs: `results-tables/phase2-explore-referee.txt` and `results-tables/phase2-
 Why it matters: the update path can learn opponent-specific play from a good target. With the 4B model's own hindsight as the target it does not.
 Cost: 8.2 A100 hours, about 37 EUR (estimate; the portal lags).
 Next: evidence hashes and `WRITEUP.md` for poker. The app now runs job `smoke-1` (started 00:58:22 UTC).
-
-## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
 ## [2026-12-16] prep | Fork job `forks-1` is on main; nothing has run
 What: `replay_agent.py` (a Harbor agent that can start in the middle of a recorded run), `forks_stage.py` (probe, backbones, replays, lessons, summary), `fork_probe.py` (can Daytona copy a live sandbox), `job.forks.json` (not active). `harbor_stage.py` was split into reusable parts; its behaviour and its self-check are unchanged.

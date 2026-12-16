@@ -6,12 +6,12 @@ Read this first in every session. Rewrite it, do not append. Keep it under 60 li
 Decide whether a small open model can learn across episodes by updating its weights.
 First bench: Continual Learning Bench poker. Under test since 2026-12-15: terminal tasks run through Harbor.
 
-## Where we are (2026-12-16, about 00:45 CET)
+## Where we are (2026-12-16, about 02:15 CET)
 The registered poker result is fixed: the gate stopped plan A (`referee.py --gate` exit 1).
 Told about its opponent, Qwen3-4B does not beat the best single fixed policy: -0.04 big blinds per hand, 95% interval [-0.25, +0.18], 20 seeds.
-The exploratory stage `learn` is running on `memory-arms` since 16:43:44 UTC (commit 8d80e92). Nothing it produces is a registered result.
-`sd` finished at 22:26 UTC (24 of 36 chains, 0 failed). The `teach` control is at chain 29 of 36 and should end near 00:55 UTC.
-Daniel asked for a Harbor smoke test after this run. Its code is on main and has never run. `job.json` on main is still stage `learn`.
+The exploratory stage `learn` ended 00:51:09 UTC: 156 sessions, 0 failed, copied to `results/phase2/explore01`, app stopped. Nothing in it is a registered result.
+Its referee run: exit 1, `sd` "no learning detected" (-0.64 [-0.96, -0.33] against the best fixed policy). The control `teach` learns from a good target: swap test +0.82 [+0.25, +1.38], 6 seeds.
+Job `smoke-1` runs on `memory-arms` since 00:58:22 UTC (reported by the main session): preflight passed, the first model was downloading.
 
 ## Harbor smoke test (code on main, not started)
 - Files: `harbor_stage.py`, `job.harbor-smoke.json` (not active), `chain.py`. How it is built: newest entry of `docs/DECISIONS.md`.
@@ -23,17 +23,15 @@ Daniel asked for a Harbor smoke test after this run. Its code is on main and has
 - Fork job `forks-1` (code on main, not started): `forks_stage.py`, `replay_agent.py`, `fork_probe.py`, `job.forks.json`. Replays of agent runs from a middle step, a probe of Daytona's fork, lessons. Exploratory. At most 2.4 hours.
 
 ## What exists
-- `docs/process-review.md`, `docs/research/`: phase 1. `docs/design.md`: the pre-registration with amendment 1.
+- `docs/process-review.md`, `docs/research/`: phase 1, and `2026-12-16-replay-from-a-middle-step.md` (prior work on replay; same-state replay as a gate for lessons is not new). `docs/design.md`: the pre-registration with amendment 1.
 - `referee.py`: frozen, SHA-256 in `docs/DECISIONS.md`. `phase2_tables.py`: the second code path.
-- `results/phase2/stage01`: plan A stage 1 (git-ignored). `results-tables/`: the stage 1 tables and hashes.
+- `results/phase2/stage01` and `explore01` (git-ignored). `results-tables/`: tables, referee outputs and evidence hashes for both.
 - `lora_online/scripts.py`: the two card-reading scripts used by `teach`, `script` and `script_other`.
 
 ## Next
-1. When STATUS ends with DONE or FAILED: `python3 -I fetch_results.py <app url> results/phase2/explore01`, check the copy, stop the app.
-2. `python3 -I referee.py results/phase2` (report the exit code as exploratory), then
-   `python3 -I phase2_tables.py results/phase2 > results-tables/phase2-explore.md`.
-3. Only after step 1: copy `job.harbor-smoke.json` over `job.json` (id `smoke-1`), push, add the env var, start the app.
-4. `WRITEUP.md` for poker: the gate stop as the result, the exploratory run in its own section.
+1. Main session: when `smoke-1` ends, copy `/smoke-1/`, set `"model"` in `job.forks.json`, copy it over `job.json`, push. The chain starts `forks-1`.
+2. After `forks-1`: fill the formulas of section 6 of the replay research note from the measured pass rates.
+3. `WRITEUP.md` for poker only after Daniel has been asked about scope and structure.
 
 ## How a stage runs
 The app fetches the main branch as a tarball and runs `run_on_gpu.sh`, which runs `chain.py`: the job of `job.json` first.
@@ -54,5 +52,4 @@ The app bills until it is stopped. A stop destroys the results: copy first.
 
 ## Known broken or unverified
 - The Harbor stages and the chain have never run in the container. Tested only with stand-ins: Harbor, vLLM, Daytona, the installs, the downloads.
-- Stage `learn` results are not copied or analysed yet. The interim look (6 of 12 `sd` seeds, no gain) is partial.
 - Costs for 14B and 32B models are scaled from 4B timings, not measured.

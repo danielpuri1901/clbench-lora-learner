@@ -203,9 +203,10 @@ def main():
                 for k in report["tasks"][t]["checkpoints"]:
                     plan[f"{t}__k{k:02d}_r{r}"] = (tblite / t, str(trial_file(f"{t}__b", "agent", "steps.json")), k, None)
         write()
-        say(f"{len(plan)} replay runs; no run starts after {time.strftime('%H:%M:%S', time.gmtime(stop_new_at))} UTC")
+        last_replay_start = stop_new_at - 60 * float(JOB.get("lesson_reserve_minutes", 0))     # the reserve keeps time for test C
+        say(f"{len(plan)} replay runs; no replay starts after {time.strftime('%H:%M:%S', time.gmtime(last_replay_start))} UTC")
         if plan:
-            runs.append(run(plan, model, stop_new_at, cap))
+            runs.append(run(plan, model, last_replay_start, cap))
 
         def tally():
             for t in chosen:

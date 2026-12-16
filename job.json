@@ -1,9 +1,28 @@
 {
- "id": "smoke-1",
+ "id": "forks-1",
  "chain_deadline_utc": "2026-12-16T06:45:00Z",
- "stage": "harbor-smoke",
- "max_hours": 3,
- "grace_minutes": 10,
+ "stage": "harbor-forks",
+ "model": "otagent-32b",
+ "smoke_job": "smoke-1",
+ "repeats": 8,
+ "checkpoints": [
+  0.33,
+  0.66
+ ],
+ "tasks_per_outcome": 2,
+ "max_agent_minutes": 10,
+ "agent_minutes": 12,
+ "fallback_tasks": 2,
+ "minutes_per_task": 30,
+ "lesson_minutes": 15,
+ "step_limit": 40,
+ "output_chars": 4000,
+ "reply_tokens": 4096,
+ "command_seconds": 120,
+ "probe_minutes": 10,
+ "vm_snapshot": "daytona-vm-small",
+ "max_hours": 2.65,
+ "grace_minutes": 5,
  "least_run_minutes": 15,
  "sandbox": "daytona",
  "sandbox_limits": {
@@ -42,26 +61,10 @@
  "every_nth": 5,
  "n_tasks": 20,
  "tasks": [
-  "acl-permissions-inheritance",
-  "auth_token_race_condition",
-  "bloom-filter-cache-penetration-prevention",
-  "build-merkle-tree-cli-sha512",
-  "container-registry-optimization",
-  "cryptographic-protocol-verifier",
   "etl_checkpoint_resume_bug",
-  "git-repo-forensics",
-  "image-tile-identification",
-  "jsonl-aggregator",
-  "mech-system",
-  "multi-server-configuration",
-  "pandas-etl",
-  "pgn-chess-repair-puzzles",
-  "publisher-market-analysis-v2",
-  "reverse-engineer-stack-vm",
-  "schedule-vacation",
   "sign-vector-game",
-  "supply-chain-fulfillment",
-  "todos-api"
+  "acl-permissions-inheritance",
+  "jsonl-aggregator"
  ],
  "agent": "terminus-2",
  "agent_kwargs": [
@@ -87,16 +90,15 @@
    "revision": "d7167bccf6772ada686ac91c92e5c63165a15892",
    "served_name": "otagent-8b-rl",
    "download_gb": 16.4,
-   "start_minutes": 8,
-   "run_minutes": 55
+   "start_minutes": 8
   },
   {
    "repo": "open-thoughts/OpenThinkerAgent-32B",
    "revision": "65d8a62b87c8d3d34bc45108a7ad87635318db9f",
    "served_name": "otagent-32b",
    "download_gb": 65.5,
-   "start_minutes": 20,
-   "run_minutes": 120
+   "start_minutes": 20
   }
- ]
+ ],
+ "lesson_reserve_minutes": 35
 }

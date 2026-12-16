@@ -2,6 +2,39 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-16] Settings of the fork job `forks-1`, fixed before it runs
+**Status.**
+Exploratory. Written at 03:40 UTC, after `smoke-1` ended and before `forks-1` started.
+The active job is `job.json`. `job.forks.json` stays the template, because the self-check of `forks_stage.py` reads its defaults.
+
+**What `smoke-1` measured (terminus-2, 20 tasks, one attempt each).**
+- OpenThinkerAgent-8B-RL: 5 of 14 measured tasks passed (0.357), 9.2 minutes per task, 187 output tokens per second.
+- OpenThinkerAgent-32B: 10 of 18 measured tasks passed (0.556), 14.2 minutes per task, 38.7 output tokens per second.
+- Both models: 2 infrastructure errors from a fetch that the Daytona tier blocks.
+
+**Choices.**
+1. Model: `otagent-32b`.
+   It has two failed tasks with a wrong result and a short run. The 8B model has one.
+   A failed run that ended with a wrong result is the case the tests need: a timeout says nothing about which step decided the outcome.
+   The lesson test also needs a model that can use a text lesson. The poker gate showed that a small model does not.
+   Cost of this choice: the 32B model is 2 to 3 times slower per run, so each cell gets fewer runs.
+2. Tasks, named by hand: `etl_checkpoint_resume_bug` and `sign-vector-game` (failed with a wrong result in `smoke-1`), `acl-permissions-inheritance` and `jsonl-aggregator` (passed, shortest).
+   The automatic rule would take `container-registry-optimization` as the second failed task. That task failed on its 300 second limit, so it is left out.
+   `max_agent_minutes` is 10 so that `sign-vector-game` (9.6 minutes in `smoke-1`) passes the filter.
+3. Checkpoints `[0.33, 0.66]` plus step 0, and 8 repeats per cell (was 3 fractions and 4 repeats).
+   The research note says 4 runs per cell show only changes near 1.0. Fewer cells with more runs is the better use of a fixed time.
+   Planned: 4 tasks x 3 steps x 8 = 96 replay runs.
+4. New setting `lesson_reserve_minutes` = 35 (one line in `forks_stage.py`): no replay starts in the last 35 minutes before the stop time.
+   Without it a slow replay phase leaves no time for test C, and test C is the lesson gate.
+   `lesson_minutes` is 15.
+5. `max_hours` = 2.65, so the job ends near 06:33 UTC. The chain deadline is 06:45 UTC and the app stops by 07:00 UTC.
+
+**Limits known before the run.**
+- The replay agent is not terminus-2. Its pass rates do not compare with `smoke-1` or with model cards.
+- The backbone is run again with the replay agent, and that outcome decides which tasks get a lesson. A task that failed in `smoke-1` can pass here.
+- 8 runs per cell still show only large changes: 1 of 8 against 7 of 8 is clear, 3 of 8 against 5 of 8 is not.
+- If the time runs out, the rounds are cut evenly and the counts say so.
+
 ## [2026-12-16] How the fork job `forks-1` is built: replay from a middle step, a platform probe, lessons
 **Status.**
 Exploratory. Nothing it produces is a registered result.

@@ -161,6 +161,25 @@ Tonight's M = 4 can only show changes near 1.0. This formula says what a real te
 - `pk` flat over k for most tasks: no decisive step exists at this resolution, and D has no data.
 - A clear drop at some k on failed backbones, and lessons at that step that raise the pass rate: D and E both have something to train on and to share.
 
+**The night's numbers (jobs `forks-1` and `forks-2`, 2026-12-16), put into the formulas above.**
+Tables: `results-tables/harbor-forks-1.md` and `results-tables/harbor-forks-2.md`.
+- `f` = 68 of 68: every replay from a middle step ended in the recorded file state (56 with the 32B model, 12 with the 8B model). Prefix re-execution was enough on these tasks. A platform fork is not needed for them.
+- `m` = 3.3 minutes per run (32B) and 2.9 (8B). `c` = 2.6 and 3.9 sandboxes at once.
+- Curves, passed of measured replays:
+  - `sign-vector-game`, 32B, recorded run passed in 16 steps: 2/8 from step 0, 3/8 from step 5, 7/7 from step 11.
+  - `acl-permissions-inheritance`, 8B, recorded run passed in 15 steps: 3/6 from step 0, 5/6 from step 5, 6/6 from step 10.
+  - `etl_checkpoint_resume_bug`, 32B, recorded run failed in 14 steps: 1/8, 0/8, 0/8.
+  - `jsonl-aggregator` and `acl-permissions-inheritance`, 32B, recorded runs passed: 8/8 at every step.
+- Replays per step for the changes seen: the change from 0.38 to 1.00 needs 5, the change from 0.25 to 0.38 needs 212.
+- Lesson test, one task, step 0: 1/8 without, 2/8 with (Fisher p = 1.0). To show a lift from 0.12 to 0.25 needs 149 runs per arm, about 6 GPU hours at this speed. A lift to 0.38 needs 44 per arm, about 2 hours.
+
+**What these numbers say about D and E.**
+- The restore works, so the first condition holds.
+- Two of five task and model pairs show a stretch where the pass rate rises from below 0.5 to 1.0. Both are recorded runs that passed. A recorded pass can be a 1 in 4 event at the start: one run is a weak label for a task.
+- The one failed recorded run shows no step where the run is lost. It fails from the start.
+- So the third condition does not hold yet: there is no failed run with a decisive step, and no lesson that lifts the pass rate. D has no training data from this night.
+- Before D or E: more failed recorded runs (tasks the model fails at a rate between 0.3 and 0.7 give the most information per run), and a lesson test with at least 44 runs per arm.
+
 ## 7. What is new in what we do tonight
 
 No method.

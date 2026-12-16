@@ -2,6 +2,22 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-16] run | Job `forks-2` finished (8B model, one task); the GPU app is stopped; the night's Harbor runs are complete
+What: job `forks-2`, 05:55:35 to 06:11:55 UTC, exit code 0. Copied to `results/harbor/forks-2` (28 files). Table: `results-tables/harbor-forks-2.md`.
+Model OpenThinkerAgent-8B-RL, replay agent, 19 runs, all measured.
+- The stage took one task only, `acl-permissions-inheritance`: it plans 30 minutes per task (`minutes_per_task`) and the job had 36.
+- The recorded run passed in 15 steps, so no lesson test ran (it needs a failed recorded run).
+- Replays of 6: step 0: 3 of 6, step 5: 5 of 6, step 10: 6 of 6. Replayed state the same 12 of 12.
+- 2.94 minutes per run, 3.93 sandboxes at once on average.
+No fourth job: 25 minutes were left, and a lesson test of that size cannot show an effect below about 0.45.
+Stop: the main session stopped `memory-arms` in the portal at 06:13 UTC. The portal shows "Stopped" after a refresh, and the app's address answers 404.
+The second app, `gpu-quota-check`, shows "Scaled to 0" with 0 replicas. It was not touched.
+Daytona after the night (dashboard, 06:15 UTC): 0 sandboxes, 16 snapshots, all of them system snapshots. The Linux VM snapshots show no region; the Windows VM snapshots show region us-west-4.
+Why: use the GPU time that was left for a second model, then stop as soon as nothing useful fits.
+Cost: the app ran from 00:58:22 to 06:13 UTC, 5.25 A100 hours, about 24 EUR of trial credit (estimate; cap was 6 hours). The portal's banner showed 74.78 EUR left at 05:56 UTC and lags.
+Daytona: 1.07 USD spent this month in total, 98.91 USD of free credit left, no card.
+Next: morning report to Daniel. He decides what follows.
+
 ## [2026-12-16] run | Job `forks-1` finished: replays restore the same state 56 of 56 times; one task shows a decisive stretch; the lesson test shows nothing at 8 runs per arm
 What: app `memory-arms`, job `forks-1`, 03:38:21 to 05:52:58 UTC, exit code 0 (2.24 hours). Copied to `results/harbor/forks-1` (109 files, git-ignored). Table: `results-tables/harbor-forks-1.md`.
 Model OpenThinkerAgent-32B, replay agent of this repository, 100 runs started, 99 measured, 1 infrastructure error (verifier timeout). 3.27 minutes per run (median 1.5), 2.61 sandboxes at once on average, at most 5.

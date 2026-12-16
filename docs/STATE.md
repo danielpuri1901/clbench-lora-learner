@@ -4,46 +4,46 @@ Read this first in every session. Rewrite it, do not append. Keep it under 60 li
 
 ## Goal
 Decide whether a small open model can learn across episodes by updating its weights.
-First bench: Continual Learning Bench poker. Under test since 2026-12-15: terminal tasks run through Harbor.
+First bench: Continual Learning Bench poker. Second, since 2026-12-15: terminal tasks run through Harbor with Daytona sandboxes.
 
-## Where we are (2026-12-16, about 04:50 CET)
+## Where we are (2026-12-16, 07:20 CET)
+Nothing runs. The Azure app `memory-arms` is stopped (portal "Stopped", address answers 404). Daytona holds 0 sandboxes of ours.
 Poker is closed for now. Registered result: the gate stopped plan A (`referee.py --gate` exit 1).
-Exploratory stage `learn`: own-hindsight learner `sd` shows no learning; the perfect-teacher control `teach` learns (swap test +0.82 [+0.25, +1.38], 6 seeds). Copy in `results/phase2/explore01`.
-Harbor job `smoke-1` ended 03:32 UTC, exit 0, copied to `results/harbor/smoke-1` (git-ignored).
-- terminus-2, 20 fixed TBLite tasks: OpenThinkerAgent-32B passed 10 of 18 measured, OpenThinkerAgent-8B-RL 5 of 14.
-- 14.2 and 9.2 minutes per task; a 100-task pass costs about 32 and 26 EUR. About 4 Daytona sandboxes ran at once: the tier sets the speed.
-Job `forks-1` runs on `memory-arms` since 03:38:21 UTC and ends by 06:17 UTC: 32B model, 4 named tasks, replay from 3 steps, 8 repeats, then lessons.
-Its probe: no VM snapshot in region eu, so no live fork yet; the cold copy of a container sandbox works.
-Job `probe-2` is the active `job.json`: the fork probe alone, in region us and with our own VM snapshot. The chain starts it after `forks-1`.
+Exploratory stage `learn`: own-hindsight learner `sd` shows no learning; the perfect-teacher control `teach` learns (swap test +0.82 [+0.25, +1.38], 6 seeds).
+Harbor, four jobs in the night, all exit 0, copies under `results/harbor/` (git-ignored), tables under `results-tables/harbor-*.md`:
+- `smoke-1` (terminus-2, 20 fixed TBLite tasks): OpenThinkerAgent-32B passed 10 of 18 measured, OpenThinkerAgent-8B-RL 5 of 14. 14.2 and 9.2 minutes per task.
+- `forks-1` (32B, replay agent, 99 runs): replays restore the recorded state 56 of 56. `sign-vector-game`: 2/8 from step 0, 3/8 from step 5, 7/7 from step 11. Lesson test on one task: 1/8 without, 2/8 with.
+- `probe-2`: no live VM fork on this Daytona account (no `linux-vm` runners in eu; VM snapshot not available in eu or us). The cold copy of a container sandbox works: snapshot 12 s, restore 2 to 4 s.
+- `forks-2` (8B, one task, 19 runs): 3/6, 5/6, 6/6 from steps 0, 5, 10. Replays the same state 12 of 12. No lesson test: the recorded run passed.
+Reading: the restore works; pass-rate curves exist for 2 of 5 task and model pairs; there is no failed run with a decisive step and no lesson effect, so experiment D has no training data yet.
 
 ## Harbor code
-- `harbor_stage.py` (smoke stage), `forks_stage.py`, `replay_agent.py`, `fork_probe.py`, `chain.py`. Templates: `job.harbor-smoke.json`, `job.forks.json`. Active job: `job.json`.
-- How they are built and tonight's settings: the four newest entries of `docs/DECISIONS.md`.
+- `harbor_stage.py` (smoke stage), `forks_stage.py`, `replay_agent.py`, `fork_probe.py`, `chain.py`, `harbor_tables.py`. Templates: `job.harbor-smoke.json`, `job.forks.json`. Active job: `job.json` (now `forks-2`).
+- How they are built and the night's settings: the five newest entries of `docs/DECISIONS.md`.
 - Sandboxes: Daytona tier 1 (10 vCPU, 10 GiB, 30 GiB at once; restricted egress). Env var: `DAYTONA_API_KEY` from the secret `daytona-api-key`.
 - The replay agent is not terminus-2. Its pass rates do not compare with `smoke-1` or with model cards.
+- The forks stage plans `minutes_per_task` (30) per task: a short job takes one task unless that value is lowered.
 
 ## What exists
-- `docs/process-review.md`, `docs/research/`: phase 1, and `2026-12-16-replay-from-a-middle-step.md` (prior work on replay; same-state replay as a gate for lessons is not new). `docs/design.md`: the pre-registration with amendment 1.
-- `referee.py`: frozen, SHA-256 in `docs/DECISIONS.md`. `phase2_tables.py`: the second code path.
-- `harbor_tables.py`: tables of the Harbor jobs from their summary files; `results-tables/harbor-smoke-1.md` is the first. `job.poker-learn.json`: the poker job that `test_system.py` reads.
-- `results/phase2/stage01` and `explore01` (git-ignored). `results-tables/`: tables, referee outputs and evidence hashes for both.
-- `lora_online/scripts.py`: the two card-reading scripts used by `teach`, `script` and `script_other`.
+- `docs/process-review.md`, `docs/research/`: phase 1, and `2026-12-16-replay-from-a-middle-step.md` (prior work on replay, the design of D and E, the night's numbers and sample sizes).
+- `docs/design.md`: the poker pre-registration with amendment 1. `referee.py`: frozen, SHA-256 in `docs/DECISIONS.md`. `phase2_tables.py`: the second code path.
+- `results/phase2/stage01` and `explore01` (git-ignored) and their tables in `results-tables/`.
+- `job.poker-learn.json`: the poker job that `test_system.py` reads.
 
-## Next
-1. Main session: copy `/forks-1/` and `/probe-2/`, stop the app by 07:00 UTC, check Daytona for leftover sandboxes.
-2. Fill the formulas of section 6 of the replay research note from the measured pass rates.
-3. Morning report to Daniel. `WRITEUP.md` for poker only after he has been asked about scope and structure.
+## Next (all wait for Daniel)
+1. He reads the morning report and picks: more fork runs (failed recorded runs, a lesson test with 44 or more runs per arm), a frontier API model for the fork tests (no GPU needed), or stop here.
+2. `WRITEUP.md` only after he has been asked about scope and structure.
+3. Azure: delete the apps and cancel the trial (reminder 2026-12-18; the credit ends about 2026-12-22).
 
 ## How a stage runs
 The app fetches the main branch as a tarball and runs `run_on_gpu.sh`, which runs `chain.py`: the job of `job.json` first.
 Then it runs every job with a new `"id"` that appears in `job.json` on main (checked every 2 minutes), until `"chain_deadline_utc"`.
-A container restart fetches main again and runs its `job.json` from zero. Each job has its folder `/<id>/` under the served directory.
-A job ends with `all sessions finished: N done, M failed` and a file `DONE` or `FAILED` in its folder; the chain ends with the same words.
+A start of the app runs the `job.json` of main from zero: change `job.json` before any new start, or `forks-2` runs again.
 The app bills until it is stopped. A stop destroys the results: copy first.
 
 ## Caps
-- Money (estimates, the portal lags): stage `learn` about 37 EUR, `smoke-1` about 11.6 EUR. Credit left about 81 EUR before `forks-1`.
-- Tonight after `learn`: at most 6 A100 hours (about 27 EUR). The GPU app must be stopped by 07:00 UTC on 2026-12-16.
+- Money (estimates, the portal lags): stage `learn` about 37 EUR; the Harbor night 5.25 A100 hours, about 24 EUR. Banner at 05:56 UTC: 74.78 EUR left. Stop when 20 EUR is left.
+- Daytona: 1.07 USD spent, 98.91 USD free credit left.
 - Never upgrade the Azure trial or the Daytona tier. No card on either.
 
 ## Rules that hold
@@ -52,5 +52,6 @@ The app bills until it is stopped. A stop destroys the results: copy first.
 - No outward action without Daniel. Drafts go to `docs/HELD.md`.
 
 ## Known broken or unverified
-- The extra tries of `fork_probe.py` (region us, own VM snapshot) have not run against the real platform.
+- Not tried: our own VM snapshot in region us, and Daytona's route that lists the sandbox classes an organization can use.
+- The lesson test ran on one task with 8 runs per arm. It can show nothing smaller than a lift of about 0.6.
 - Costs for 14B models are scaled from 4B timings, not measured.

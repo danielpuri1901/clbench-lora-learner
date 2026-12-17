@@ -6,7 +6,9 @@ Read this first in every session. Rewrite it, do not append. Keep it under 60 li
 Decide whether a small open model can learn across episodes by updating its weights.
 First bench: Continual Learning Bench poker. Second, since 2026-12-15: terminal tasks run through Harbor with Daytona sandboxes.
 
-## Where we are (2026-12-17, 16:45 CET)
+## Where we are (2026-12-17, evening)
+Goal since tonight: a 4-page short paper for the SEA workshop at ICLR 2027 (tentative deadline 2027-02-01). Daniel's rule: zero cost, no free ticket means no trip. Go or no-go: 2026-12-31.
+First result, exploratory (`credit_check.py`, `results-tables/credit-check.md`): on saved poker hands the outcome is close to a coin as credit, and progress with a perfect critic finds the worst mistake in 36% and 31% of lost hands.
 The Azure trial was cancelled at 17:36 CET on 2026-12-17 (Daniel: "Cancel it"). There is no GPU app any more. Azure deletes everything in it after 30 days. The SEAL redo of the texting model is finished (`seal-a100-1` and `seal-a100-2`): no gain. Results are in the private repo `daniel-llm` (`docs/redo-plan.md`). Daytona holds 0 sandboxes of ours.
 Poker is closed for now. Registered result: the gate stopped plan A (`referee.py --gate` exit 1).
 Exploratory stage `learn`: own-hindsight learner `sd` shows no learning; the perfect-teacher control `teach` learns (swap test +0.82 [+0.25, +1.38], 6 seeds).
@@ -33,7 +35,8 @@ Reading: the restore works; pass-rate curves exist for 2 of 5 task and model pai
 ## Next (decided 2026-12-16: compute stops, write-ups first)
 1. Done 2026-12-17: the public post about the texting model is live on danielpuri.com.
 2. Poker write-up: ask Daniel about scope and structure first. Use only the claims that the audit of 2026-12-16 leaves standing (`docs/research/2026-12-16-paper-audit.md`): the gain rewards a collapse for a weak model; an action-only, ungated hindsight target gave no learning; the update rule learns from a scripted teacher.
-3. Proposed merge of poker and terminal tasks into one credit-assignment question (`docs/research/2026-12-17-does-agent-credit-point-at-the-right-step.md`). Nothing runs before Daniel approves a plan. No run of Branching Policy Optimization itself (see DECISIONS).
+3. The credit paper (`docs/research/2026-12-17-does-agent-credit-point-at-the-right-step.md`). Next test: the hindsight signal on the same hands, forward passes of Qwen3-4B on Kaggle's free GPU. Waits for Daniel's OK, because the prompts would go to a private Kaggle dataset. Then terminal tasks with a pass rate of 0.3 to 0.7. No run of Branching Policy Optimization itself (see DECISIONS).
+   Daniel: OpenReview account, the mail in `docs/HELD.md`, and he writes the paper text himself (workshop rule).
 4. Azure: cancelled. The invoice of 2027-01-09 should be 0 EUR (the portal shows amount due 0.00 and 147.18 EUR before credits). Check it once.
 Facts for later: Daytona tier 1 is a pool of 10 vCPU, 10 GiB and 30 GiB; E2B Hobby allows 10 sandboxes at once; the Azure trial has no quota for frontier models.
 

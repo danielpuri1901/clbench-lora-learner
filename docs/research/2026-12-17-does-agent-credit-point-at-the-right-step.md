@@ -33,7 +33,7 @@ This rests on two arXiv searches at the level of abstracts. It is a lead, not a 
 - Truth: the change in pass rate between restarts from neighbouring steps.
 - One number: how often a signal's top step is the step with the largest measured change, against a random pick.
 - Size, an estimate: 20 tasks, 4 steps, 16 restarts each are 1,280 runs, about 14 hours with 5 sandboxes at once.
-- First step without a GPU or a sandbox: the same question on the saved poker hands, where the scripted opponents make the value of a move computable. Not checked yet if the saved data is enough.
+- First step without a GPU or a sandbox: the same question on the saved poker hands, where the scripted opponents make the value of a move computable. Done on 2026-12-17, see the last section.
 - Open: a model that we can call for free, tasks with a pass rate between 0.3 and 0.7, and tasks with more than two checks.
 
 ## Reading
@@ -60,3 +60,29 @@ Daniel's rule: he pays nothing for this.
 - Ticket price for 2027: not published. Registration opens on 2026-12-23. The 2026 price page no longer shows prices.
 - ICLR 2027 workshops are in person only. The rule that one author must register is stated for main conference papers. Not found: the rule for workshop papers. Ask the organizers before submitting.
 - First-hand accounts: Jordan Rubin, no research training, first workshop paper at ICLR 2026 and two rejections at ICML 2026 (https://jordanmrubin.substack.com/p/notes-from-iclr-2026, https://jordanmrubin.substack.com/p/notes-from-icml-2026). Smart Media Cutter, 2024: accepted, then almost no readers (https://smartmediacutter.com/blog/year-as-an-independent-ai-researcher/).
+
+## First result: the saved poker hands (2026-12-17, exploratory)
+
+Code: `credit_check.py`. Table: `results-tables/credit-check.md`. No model and no GPU.
+
+How the truth is measured: both opponents follow fixed rules.
+So each option of each saved move is played to the end on 400 random deals that fit what the opponent did.
+The regret of a move is the gap between the best option and the chosen one.
+
+What it shows, calling station / fit or fold:
+- The result of the hand, as one credit for all its moves, finds the direction of a move (better or worse than the learner's average) in 54% ± 4 / 52% ± 4 of moves. A coin gives 50%. "Always good" gives 60% / 49%.
+- Progress, the change of the expected result between two moves with a perfect critic, finds it in 78% ± 1 / 71% ± 2.
+- The worst mistake among the four moves of a lost hand: progress finds it in 36% ± 4 / 31% ± 6. Random gives 25%. "Always the first move" gives 40% ± 3 / 49% ± 6, so progress does not beat that rule.
+- Progress blames the last move in 53% / 35% of these hands. The last move is the worst mistake in 20% / 12%.
+
+Likely reason, not tested: the last change contains the luck of the showdown, at the largest pot.
+
+Checks:
+- The opponent model predicts his folds to a raise within about 1 point on the streets with enough raises.
+- Predicted minus real result at the river, where nothing is assumed: +4.5 ± 6.8 / +1.1 ± 4.0 chips. Both columns use the same deals, so they share their luck.
+- A first version let the later moves ignore the earlier ones. Its value at the first move was wrong by +8.4 ± 5.3 chips, and it made progress look better (56% / 53%). The learner repeats itself: after a bet it bets again in 97% to 100% of cases.
+
+Limits:
+- One 4B learner, one game, two opponents with fixed rules, 12 sessions each.
+- The thresholds (0.2 big blinds, lost hands with four moves) were set while the code was written. This is not a registered test.
+- The hindsight signal of the learner was not saved. It needs the 4B model again, forward passes only.

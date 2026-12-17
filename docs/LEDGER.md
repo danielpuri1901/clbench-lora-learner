@@ -2,6 +2,14 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-17] research | Saved poker hands: cheap credit misses the move that mattered
+What: `credit_check.py` measures the true value of 14,573 saved moves of `sd` and compares two signals with it. Table: `results-tables/credit-check.md`. Reading: last section of the research note.
+Result: the outcome of the hand finds the direction of a move in 54% and 52% of cases, close to a coin. Progress with a perfect critic finds it in 78% and 71%, but finds the worst mistake in only 36% and 31% of lost hands, not more often than the rule "blame the first move" (40% and 49%).
+Fix on the way: the first version let later moves ignore earlier ones. The check of the first move failed and showed it.
+Why: Daniel chose the SEA workshop paper with the rule "zero cost". This was the free check before anything else.
+Cost: 0. About 20 seconds of CPU per run.
+Next: the hindsight signal needs the 4B model on Kaggle's free GPU. Daniel decides. The mail to the organizers waits in `docs/HELD.md`.
+
 ## [2026-12-17] research | One question for poker and terminal tasks: does cheap credit point at the right step
 What: `docs/research/2026-12-17-does-agent-credit-point-at-the-right-step.md`. Branching Policy Optimization and ProCredit read in full, two arXiv searches.
 Why: Daniel wants to merge the two lines of work and asks if we can contribute to research.

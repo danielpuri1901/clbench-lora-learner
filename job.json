@@ -34,6 +34,6 @@
   "uv": "uv==0.13.15",
   "python": "3.12",
   "install_args": ["--torch-backend=cu126"],
-  "packages": ["kaggle==2.2.5", "torch==2.11.0", "transformers==5.20.2", "peft==0.21.2", "accelerate==1.16.0", "bitsandbytes==0.51.0"]
+  "packages": ["kaggle==2.2.5", "six==1.17.0", "torch==2.11.0", "transformers==5.20.2", "peft==0.21.2", "accelerate==1.16.0", "bitsandbytes==0.51.0"]
  }
 }

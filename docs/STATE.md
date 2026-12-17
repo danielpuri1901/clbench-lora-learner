@@ -24,17 +24,15 @@ Reading: the restore works; pass-rate curves exist for 2 of 5 task and model pai
 - How they are built and the night's settings: the five newest entries of `docs/DECISIONS.md`.
 - Sandboxes: Daytona tier 1 (10 vCPU, 10 GiB, 30 GiB at once; restricted egress). Env var: `DAYTONA_API_KEY` from the secret `daytona-api-key`.
 - The replay agent is not terminus-2. Its pass rates do not compare with `smoke-1` or with model cards.
-- The forks stage plans `minutes_per_task` (30) per task: a short job takes one task unless that value is lowered.
 
 ## What exists
 - `docs/process-review.md`, `docs/research/`: phase 1, and `2026-12-16-replay-from-a-middle-step.md` (prior work on replay, the design of D and E, the night's numbers and sample sizes).
 - `docs/design.md`: the poker pre-registration with amendment 1. `referee.py`: frozen, SHA-256 in `docs/DECISIONS.md`. `phase2_tables.py`: the second code path.
 - `results/phase2/stage01` and `explore01` (git-ignored) and their tables in `results-tables/`.
-- `job.poker-learn.json`: the poker job that `test_system.py` reads.
 
 ## Next (decided 2026-12-16: compute stops, write-ups first)
-1. Done 2026-12-17: the public post about the texting model is live on danielpuri.com.
-2. Poker write-up: ask Daniel about scope and structure first. Use only the claims that the audit of 2026-12-16 leaves standing (`docs/research/2026-12-16-paper-audit.md`): the gain rewards a collapse for a weak model; an action-only, ungated hindsight target gave no learning; the update rule learns from a scripted teacher.
+1. The texting post is live on danielpuri.com.
+2. Poker write-up: folded into the credit paper. Ask Daniel about scope and structure first. Use only the claims that the audit of 2026-12-16 leaves standing (`docs/research/2026-12-16-paper-audit.md`): the gain rewards a collapse for a weak model; an action-only, ungated hindsight target gave no learning; the update rule learns from a scripted teacher.
 3. The credit paper (`docs/research/2026-12-17-does-agent-credit-point-at-the-right-step.md`). Next test: the hindsight signal on the same hands, forward passes of Qwen3-4B on Kaggle's free GPU. Waits for Daniel's OK, because the prompts would go to a private Kaggle dataset. Then terminal tasks with a pass rate of 0.3 to 0.7. No run of Branching Policy Optimization itself (see DECISIONS).
    Daniel: OpenReview account, the mail in `docs/HELD.md`, and he writes the paper text himself (workshop rule).
 4. Azure: cancelled. The invoice of 2027-01-09 should be 0 EUR (the portal shows amount due 0.00 and 147.18 EUR before credits). Check it once.

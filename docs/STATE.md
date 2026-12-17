@@ -7,8 +7,7 @@ Decide whether a small open model can learn across episodes by updating its weig
 First bench: Continual Learning Bench poker. Second, since 2026-12-15: terminal tasks run through Harbor with Daytona sandboxes.
 
 ## Where we are (2026-12-17, 16:45 CET)
-`memory-arms` is stopped: the portal shows "Stopped" and its address answers 404. No GPU job is planned.
-The SEAL redo of the texting model is finished (`seal-a100-1` and `seal-a100-2`): no gain. Results are in the private repo `daniel-llm` (`docs/redo-plan.md`). Daytona holds 0 sandboxes of ours.
+`memory-arms` is stopped: the portal shows "Stopped" and its address answers 404. No GPU job is planned. The SEAL redo of the texting model is finished (`seal-a100-1` and `seal-a100-2`): no gain. Results are in the private repo `daniel-llm` (`docs/redo-plan.md`). Daytona holds 0 sandboxes of ours.
 Poker is closed for now. Registered result: the gate stopped plan A (`referee.py --gate` exit 1).
 Exploratory stage `learn`: own-hindsight learner `sd` shows no learning; the perfect-teacher control `teach` learns (swap test +0.82 [+0.25, +1.38], 6 seeds).
 Harbor, four jobs in the night, all exit 0, copies under `results/harbor/` (git-ignored), tables under `results-tables/harbor-*.md`:

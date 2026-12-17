@@ -2,6 +2,13 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-17] run | `seal-a100-2`: real notes, the gate failed, the app is stopped
+What: QUICK run and seed 0, both exit 0. The notes had a median of 10 lines and 384 tokens. The gate failed, so `memory-arms` was stopped at about 15:35 UTC: the portal shows "Stopped" and the address answers 404. All 3 uploads to the private dataset passed. Seed 1 had just started and has no result.
+Numbers are in `daniel-llm`, `docs/redo-plan.md`.
+Why: the rule written before the run says to stop when the gate fails.
+Cost: about 4 EUR, an estimate from 34 minutes at 6.6 EUR per hour. About 11 EUR of credit is left, also an estimate.
+Next: no more GPU runs for the texting model. Rewrite the post. Daniel deletes the Kaggle token and cancels the Azure trial.
+
 ## [2026-12-17] fix | `seal-a100-2`: the SEAL rerun with a base-model note writer is started
 What: `job.json` and `job.seal.json` hold `seal-a100-2`: 2.0 hours at most, no gradient checkpointing, a new private results dataset, and lines and tokens per note set on the status page. The self-check of `kaggle_notebook_stage.py` knows the new setting `CHECKPOINTING`.
 The notebook fix is in `daniel-llm` (commit `d796c9c`), and the rules for the run were committed there before the start.

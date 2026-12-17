@@ -385,7 +385,7 @@ else:
 
 FAKE_CELLS = [
     "!pip install -q peft bitsandbytes accelerate 2>&1 | tail -2\n!nvidia-smi",
-    "QUICK = True\nSEED = 0\nHOURS = 0.5 if QUICK else 11.0\nWORKERS_PER_GPU = 1   # models per GPU",
+    "QUICK = True\nSEED = 0\nHOURS = 0.5 if QUICK else 11.0\nWORKERS_PER_GPU = 1   # models per GPU\nCHECKPOINTING = True",
     "import glob, json, os, re, time\n"
     "assert not [k for k in os.environ if re.search('TOKEN|KEY|SECRET', k)], 'no secret reaches the notebook'\n"
     "rows = [json.loads(l) for p in sorted(glob.glob('/kaggle/input/**/*.jsonl', recursive=True)) for l in open(p)]\n"

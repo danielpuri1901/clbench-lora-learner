@@ -31,7 +31,7 @@ Reading: the restore works; pass-rate curves exist for 2 of 5 task and model pai
 - `job.poker-learn.json`: the poker job that `test_system.py` reads.
 
 ## Next (decided 2026-12-16: compute stops, write-ups first)
-1. Rewrite the public post about the texting model from the redo numbers. Daniel reviews before anything is published.
+1. Done 2026-12-17: the public post about the texting model is live on danielpuri.com.
 2. Poker write-up: ask Daniel about scope and structure first. Use only the claims that the audit of 2026-12-16 leaves standing (`docs/research/2026-12-16-paper-audit.md`): the gain rewards a collapse for a weak model; an action-only, ungated hindsight target gave no learning; the update rule learns from a scripted teacher.
 3. Terminal tasks: paused. No run of Branching Policy Optimization (not a fair test at our scale, see DECISIONS). Daniel investigates first.
 4. Azure: delete the apps and cancel the trial (reminder 2026-12-18; the credit ends about 2026-12-22).

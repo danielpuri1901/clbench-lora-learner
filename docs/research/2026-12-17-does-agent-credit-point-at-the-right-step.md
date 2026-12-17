@@ -40,3 +40,13 @@ This rests on two arXiv searches at the level of abstracts. It is a lead, not a 
 
 Read in full: 2607.14171 and 2609.27532, text and appendices. Not read: their figures.
 Abstract only: all other papers in this note.
+
+## Where it could be published (checked on the venues' pages, 2026-12-17)
+
+- SEA workshop at ICLR 2027, San Francisco, April 29 or 30: https://sea-workshop.github.io/2027/. Environments for agents: sandboxes, state, verifiers, terminal tasks. Short track of up to 4 pages for preliminary findings, re-analyses of published work and negative results, meant to be open to authors outside the usual publication circuit. Submission 2027-02-01, notification 2027-02-26. The page calls its dates tentative. Non-archival.
+  AI-generated papers are not allowed in the short track. Papers must be primarily human-authored, and substantive AI help must be disclosed.
+- ICLR requires a section on AI use in the paper: https://iclr.cc/Conferences/2027/AIPolicyForAuthors.
+- TMLR, rolling submission, double-blind: https://jmlr.org/tmlr/acceptance-criteria.html. It asks if the claims are supported and if some readers are interested. It does not ask for novelty or a best score.
+- arXiv: since 2026-01-21 an institutional email alone is not enough. A first-time author needs a personal endorsement: https://blog.arxiv.org/2026/01/21/attention-authors-updated-endorsement-policy/.
+- ICML 2027: full paper 2027-01-22. OpenReview accounts without an institutional email can take up to two weeks: https://icml.cc/Conferences/2027/CallForPapers.
+- Not checked: the ICLR registration fee (registration opens 2026-12-23) and acceptance rates of the workshop.

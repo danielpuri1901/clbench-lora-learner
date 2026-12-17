@@ -6,8 +6,9 @@ Read this first in every session. Rewrite it, do not append. Keep it under 60 li
 Decide whether a small open model can learn across episodes by updating its weights.
 First bench: Continual Learning Bench poker. Second, since 2026-12-15: terminal tasks run through Harbor with Daytona sandboxes.
 
-## Where we are (2026-12-17, 14:25 CET)
-Job `seal-a100-1` (SEAL redo of the texting model) ran from 10:14 to about 13:20 UTC. `memory-arms` is stopped: the portal shows "Stopped" and its address answers 404. Results are in the private repo `daniel-llm` (`docs/redo-plan.md`). Daytona holds 0 sandboxes of ours.
+## Where we are (2026-12-17, 16:05 CET)
+**`memory-arms` is running and billing** since about 15:01 UTC with job `seal-a100-2` (SEAL rerun with a base-model note writer). It ends by about 17:05 UTC; stop the app then, or earlier when its gate fails. Check the portal before you believe this line.
+The first run, `seal-a100-1`, gave no gain and had a flaw in its note writer. Results are in the private repo `daniel-llm` (`docs/redo-plan.md`). Daytona holds 0 sandboxes of ours.
 Poker is closed for now. Registered result: the gate stopped plan A (`referee.py --gate` exit 1).
 Exploratory stage `learn`: own-hindsight learner `sd` shows no learning; the perfect-teacher control `teach` learns (swap test +0.82 [+0.25, +1.38], 6 seeds).
 Harbor, four jobs in the night, all exit 0, copies under `results/harbor/` (git-ignored), tables under `results-tables/harbor-*.md`:
@@ -18,7 +19,7 @@ Harbor, four jobs in the night, all exit 0, copies under `results/harbor/` (git-
 Reading: the restore works; pass-rate curves exist for 2 of 5 task and model pairs; there is no failed run with a decisive step and no lesson effect, so experiment D has no training data yet.
 
 ## Harbor code
-- `harbor_stage.py` (smoke stage), `forks_stage.py`, `replay_agent.py`, `fork_probe.py`, `chain.py`, `harbor_tables.py`. Templates: `job.harbor-smoke.json`, `job.forks.json`. `job.json` now holds `seal-a100-1`: a new start runs it again from zero.
+- `harbor_stage.py` (smoke stage), `forks_stage.py`, `replay_agent.py`, `fork_probe.py`, `chain.py`, `harbor_tables.py`. Templates: `job.harbor-smoke.json`, `job.forks.json`. `job.json` now holds `seal-a100-2`: a new start runs it again from zero.
 - How they are built and the night's settings: the five newest entries of `docs/DECISIONS.md`.
 - Sandboxes: Daytona tier 1 (10 vCPU, 10 GiB, 30 GiB at once; restricted egress). Env var: `DAYTONA_API_KEY` from the secret `daytona-api-key`.
 - The replay agent is not terminus-2. Its pass rates do not compare with `smoke-1` or with model cards.
@@ -31,7 +32,7 @@ Reading: the restore works; pass-rate curves exist for 2 of 5 task and model pai
 - `job.poker-learn.json`: the poker job that `test_system.py` reads.
 
 ## Next (decided 2026-12-16: compute stops, write-ups first)
-1. Public post about the texting model (repo `daniel-llm`): outline agreed, draft in work, Daniel reviews before anything is published.
+1. Finish `seal-a100-2`, then rewrite the public post about the texting model from the redo numbers. Daniel reviews before anything is published.
 2. Poker write-up: ask Daniel about scope and structure first. Use only the claims that the audit of 2026-12-16 leaves standing (`docs/research/2026-12-16-paper-audit.md`): the gain rewards a collapse for a weak model; an action-only, ungated hindsight target gave no learning; the update rule learns from a scripted teacher.
 3. Terminal tasks: paused. No run of Branching Policy Optimization (not a fair test at our scale, see DECISIONS). Daniel investigates first.
 4. Azure: delete the apps and cancel the trial (reminder 2026-12-18; the credit ends about 2026-12-22).

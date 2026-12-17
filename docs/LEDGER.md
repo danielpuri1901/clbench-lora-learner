@@ -2,6 +2,14 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-17] fix | `seal-a100-2`: the SEAL rerun with a base-model note writer is started
+What: `job.json` and `job.seal.json` hold `seal-a100-2`: 2.0 hours at most, no gradient checkpointing, a new private results dataset, and lines and tokens per note set on the status page. The self-check of `kaggle_notebook_stage.py` knows the new setting `CHECKPOINTING`.
+The notebook fix is in `daniel-llm` (commit `d796c9c`), and the rules for the run were committed there before the start.
+Checks: both self-checks pass. The QUICK run on the GPU had not finished when this entry was written.
+Why: Daniel said "Fix and rerun" after the first run trained on notes of about 10 tokens.
+Cost: not known yet. About 15 EUR of credit was left before the start, an estimate.
+Next: read the note lengths and the gate, stop `memory-arms`, record the result.
+
 ## [2026-12-17] run | `seal-a100-1`: two seeds finished, no gain, and a flaw in the notebook's note writer
 What: QUICK run, seed 0 (stopped at its gate, 35 minutes) and seed 1 (complete, 2.2 hours). Seed 2 was cut off by the stop of the app. All 13 uploads to the private results dataset passed.
 Result: updates on a new chat made its later replies 1.3% harder to predict. The notes were a median of 10 tokens, so this is not a test of SEAL's notes. Numbers and the flaw are in `daniel-llm`, `docs/redo-plan.md`.

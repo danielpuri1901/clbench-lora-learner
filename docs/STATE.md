@@ -44,7 +44,7 @@ A start of the app runs the `job.json` of main from zero: change `job.json` befo
 The app bills until it is stopped. A stop destroys the results: copy first.
 
 ## Caps
-- Money (estimates, the portal lags): stage `learn` about 37 EUR; the Harbor night 5.25 A100 hours, about 24 EUR. Banner at 05:56 UTC: 74.78 EUR left. Stop when 20 EUR is left.
+- Money: 147.18 EUR used, 38.54 USD left on 2026-12-17 (read in the portal), about 6.6 EUR per A100 hour. Older EUR estimates used 4.5 and are too low.
 - Daytona: 1.07 USD spent, 98.91 USD free credit left.
 - Never upgrade the Azure trial or the Daytona tier. No card on either.
 

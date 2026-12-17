@@ -2,6 +2,15 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-17] correction | The A100 costs about 6.6 EUR per hour, not 4.5. 38.54 USD of credit is left
+What: read in the portal at 10:30 CET. Cost of the subscription so far: 147.18 EUR (`memory-arms` 146.97, `gpu-quota-check` 0.21). Per day: 16.41 EUR on Dec 14, 90.08 on Dec 15, 40.69 on Dec 16, 0 on Dec 17. Banner: 38.54 USD left, 5 days.
+On Dec 16 the app ran about 6.2 hours (00:00 to 00:55 and 00:58 to 06:13 UTC), so one hour costs about 6.6 EUR.
+Every EUR estimate in older entries used 4.5 EUR per hour and is too low by about a third. The old estimate came from a cost page that lagged.
+State: `memory-arms` shows "Stopped" and its address answers 404.
+Why: Daniel asked to use the remaining credit for the texting-model redo.
+Cost: 0.
+Next: a SEAL run from the private notebook on this app is being built. It starts only after Daniel has put his Kaggle token in the app's secrets. About 35 EUR is about 5.3 hours.
+
 ## [2026-12-16] research | Audit against the full papers: the poker learner and the fork tests were not the papers' procedures
 What: Daniel asked whether the experiments were built from the full papers. They were not. Readers then read each paper in full and compared it with our design, code and tables.
 Result: `docs/research/2026-12-16-paper-audit.md`.

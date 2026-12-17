@@ -2,6 +2,12 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-17] research | One question for poker and terminal tasks: does cheap credit point at the right step
+What: `docs/research/2026-12-17-does-agent-credit-point-at-the-right-step.md`. Branching Policy Optimization and ProCredit read in full, two arXiv searches.
+Why: Daniel wants to merge the two lines of work and asks if we can contribute to research.
+Cost: 0.
+Next: Daniel decides on the question. Then a one-page plan, before anything runs.
+
 ## [2026-12-17] infra | The Azure trial is cancelled
 What: Daniel confirmed "Cancel it" after he was told that everything in the subscription, also his Foundry project, is deleted after 30 days. The portal says "Your subscription was canceled".
 Why: the work on the GPU is finished and the credit ends on 2026-12-22.

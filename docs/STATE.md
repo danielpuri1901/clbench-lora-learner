@@ -33,7 +33,7 @@ Reading: the restore works; pass-rate curves exist for 2 of 5 task and model pai
 ## Next (decided 2026-12-16: compute stops, write-ups first)
 1. Done 2026-12-17: the public post about the texting model is live on danielpuri.com.
 2. Poker write-up: ask Daniel about scope and structure first. Use only the claims that the audit of 2026-12-16 leaves standing (`docs/research/2026-12-16-paper-audit.md`): the gain rewards a collapse for a weak model; an action-only, ungated hindsight target gave no learning; the update rule learns from a scripted teacher.
-3. Terminal tasks: paused. No run of Branching Policy Optimization (not a fair test at our scale, see DECISIONS). Daniel investigates first.
+3. Proposed merge of poker and terminal tasks into one credit-assignment question (`docs/research/2026-12-17-does-agent-credit-point-at-the-right-step.md`). Nothing runs before Daniel approves a plan. No run of Branching Policy Optimization itself (see DECISIONS).
 4. Azure: cancelled. The invoice of 2027-01-09 should be 0 EUR (the portal shows amount due 0.00 and 147.18 EUR before credits). Check it once.
 Facts for later: Daytona tier 1 is a pool of 10 vCPU, 10 GiB and 30 GiB; E2B Hobby allows 10 sandboxes at once; the Azure trial has no quota for frontier models.
 

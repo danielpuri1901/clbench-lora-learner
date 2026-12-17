@@ -7,8 +7,7 @@ Decide whether a small open model can learn across episodes by updating its weig
 First bench: Continual Learning Bench poker. Second, since 2026-12-15: terminal tasks run through Harbor with Daytona sandboxes.
 
 ## Where we are (2026-12-17, 16:05 CET)
-**`memory-arms` is running and billing** since about 15:01 UTC with job `seal-a100-2` (SEAL rerun with a base-model note writer). It ends by about 17:05 UTC; stop the app then, or earlier when its gate fails. Check the portal before you believe this line.
-The first run, `seal-a100-1`, gave no gain and had a flaw in its note writer. Results are in the private repo `daniel-llm` (`docs/redo-plan.md`). Daytona holds 0 sandboxes of ours.
+**`memory-arms` is running and billing** since about 15:01 UTC with job `seal-a100-2` (SEAL rerun with a base-model note writer). It ends by about 17:05 UTC; stop the app then, or earlier when its gate fails. Check the portal before you believe this line. The first run, `seal-a100-1`, gave no gain and had a flaw in its note writer. Results are in the private repo `daniel-llm` (`docs/redo-plan.md`). Daytona holds 0 sandboxes of ours.
 Poker is closed for now. Registered result: the gate stopped plan A (`referee.py --gate` exit 1).
 Exploratory stage `learn`: own-hindsight learner `sd` shows no learning; the perfect-teacher control `teach` learns (swap test +0.82 [+0.25, +1.38], 6 seeds).
 Harbor, four jobs in the night, all exit 0, copies under `results/harbor/` (git-ignored), tables under `results-tables/harbor-*.md`:

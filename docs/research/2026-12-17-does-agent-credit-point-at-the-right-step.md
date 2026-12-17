@@ -50,3 +50,13 @@ Abstract only: all other papers in this note.
 - arXiv: since 2026-01-21 an institutional email alone is not enough. A first-time author needs a personal endorsement: https://blog.arxiv.org/2026/01/21/attention-authors-updated-endorsement-policy/.
 - ICML 2027: full paper 2027-01-22. OpenReview accounts without an institutional email can take up to two weeks: https://icml.cc/Conferences/2027/CallForPapers.
 - Not checked: the ICLR registration fee (registration opens 2026-12-23) and acceptance rates of the workshop.
+
+## The SEA workshop in practice (checked 2026-12-17)
+
+Daniel's rule: he pays nothing for this.
+
+- First edition, NeurIPS 2025: 154 submissions (https://link.springer.com/book/9789819209408) and 93 accepted papers on its page (https://sea-workshop.github.io/2025/), so about 60%. 7 of the 93 have one author. Accepted topics include step-level reward models for agents.
+- ICLR 2026 gave free tickets in two ways (https://iclr.cc/Conferences/2026/FinancialAssistance): financial assistance, open to workshop authors and early-career people, and volunteering, where one shift refunds the ticket. Applications ran from January 13 to March 8 (volunteers) and February 5 to March 1 (assistance). The pages for 2027 do not exist yet.
+- Ticket price for 2027: not published. Registration opens on 2026-12-23. The 2026 price page no longer shows prices.
+- ICLR 2027 workshops are in person only. The rule that one author must register is stated for main conference papers. Not found: the rule for workshop papers. Ask the organizers before submitting.
+- First-hand accounts: Jordan Rubin, no research training, first workshop paper at ICLR 2026 and two rejections at ICML 2026 (https://jordanmrubin.substack.com/p/notes-from-iclr-2026, https://jordanmrubin.substack.com/p/notes-from-icml-2026). Smart Media Cutter, 2024: accepted, then almost no readers (https://smartmediacutter.com/blog/year-as-an-independent-ai-researcher/).

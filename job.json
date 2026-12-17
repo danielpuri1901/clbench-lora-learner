@@ -1,104 +1,39 @@
 {
- "id": "forks-2",
- "chain_deadline_utc": "2026-12-16T06:42:00Z",
- "stage": "harbor-forks",
- "model": "otagent-8b-rl",
- "smoke_job": "smoke-1",
- "repeats": 6,
- "checkpoints": [
-  0.33,
-  0.66
+ "id": "seal-a100-1",
+ "chain_deadline_utc": "2026-12-17T15:45:00Z",
+ "stage": "kaggle-notebook",
+ "hours": 4.6,
+ "margin_minutes": 10,
+ "upload_minutes": 15,
+ "quick_minutes": 30,
+ "notebook": "danielpuri/daniel-llm-seal-trained-writer",
+ "inputs": [
+  {"dataset": "danielpuri/daniel-llm-v1"},
+  {"notebook_output": "danielpuri/daniel-llm-sft/5", "file_pattern": "^adapter_sft/"}
  ],
- "tasks_per_outcome": 2,
- "max_agent_minutes": 12,
- "agent_minutes": 6,
- "fallback_tasks": 2,
- "minutes_per_task": 30,
- "lesson_minutes": 8,
- "step_limit": 40,
- "output_chars": 4000,
- "reply_tokens": 4096,
- "command_seconds": 120,
- "probe_minutes": 10,
- "vm_snapshot": "daytona-vm-small",
- "max_hours": 0.6,
- "grace_minutes": 5,
- "least_run_minutes": 15,
- "sandbox": "daytona",
- "sandbox_limits": {
-  "cpus": 10,
-  "memory_gb": 10,
-  "disk_gb": 30,
-  "at_once": 5
- },
- "sandbox_max": {
-  "cpus": 4,
-  "memory_gb": 8,
-  "disk_gb": 10
- },
- "sandbox_default": {
-  "cpus": 1,
-  "memory_gb": 1,
-  "disk_gb": 3
- },
- "release_seconds": 20,
- "max_retries": 2,
+ "quick_setting": "QUICK",
+ "seed_setting": "SEED",
+ "hours_setting": "HOURS",
+ "overrides": {"WORKERS_PER_GPU": 2},
+ "results_dataset": "danielpuri/daniel-llm-seal-a100-results",
+ "results_title": "daniel-llm SEAL A100 results",
+ "results_file": "seal_results.json",
+ "public_words": ["passed", "inconclusive", "failed"],
+ "public_numbers": [
+  ["tasks", "tasks"], ["tasks", "development"], ["tasks", "training"], ["tasks", "held-out"],
+  ["inner setting"],
+  ["prestep", "gate", "notes minus no update"], ["prestep", "gate", "se"], ["prestep", "gate", "verdict"],
+  ["outer", "kept"], ["outer", "best beats no update"], ["outer", "best edit minus no update"], ["outer", "se"],
+  ["final", "tasks"], ["final", "the number", "mean"], ["final", "the number", "se"],
+  ["final", "pairwise", "context + trained notes - context + untrained notes", "mean"],
+  ["final", "pairwise", "context + trained notes - no update", "mean"],
+  ["seconds", "per inner update"], ["seconds", "per note job"],
+  ["hours this session"], ["peak GPU memory GiB"]
+ ],
  "pins": {
   "uv": "uv==0.13.15",
   "python": "3.12",
-  "harbor": "harbor[daytona]==0.28.0",
-  "harbor_tag": "v0.28.0",
-  "vllm": "vllm==0.35.0",
-  "vllm_install_args": [
-   "--torch-backend=auto"
-  ]
- },
- "dataset": {
-  "name": "openthoughts-tblite@2.0",
-  "repo": "https://github.com/open-thoughts/OpenThoughts-TBLite",
-  "commit": "f075e463472c7790b85793b392dff1fff20cc0e3"
- },
- "every_nth": 5,
- "n_tasks": 20,
- "tasks": [
-  "acl-permissions-inheritance",
-  "jsonl-aggregator",
-  "auth_token_race_condition",
-  "pandas-etl"
- ],
- "agent": "terminus-2",
- "agent_kwargs": [
-  "proactive_summarization_threshold=2048",
-  "record_terminal_session=false",
-  "llm_kwargs={\"timeout\":1800}"
- ],
- "model_info": {
-  "max_input_tokens": 32768,
-  "max_output_tokens": 16384,
-  "input_cost_per_token": 0,
-  "output_cost_per_token": 0
- },
- "vllm_port": 8000,
- "vllm_args": [
-  "--gpu-memory-utilization",
-  "0.95"
- ],
- "server_start_minutes": 25,
- "models": [
-  {
-   "repo": "open-thoughts/OpenThinkerAgent-8B-RL",
-   "revision": "d7167bccf6772ada686ac91c92e5c63165a15892",
-   "served_name": "otagent-8b-rl",
-   "download_gb": 16.4,
-   "start_minutes": 8
-  },
-  {
-   "repo": "open-thoughts/OpenThinkerAgent-32B",
-   "revision": "65d8a62b87c8d3d34bc45108a7ad87635318db9f",
-   "served_name": "otagent-32b",
-   "download_gb": 65.5,
-   "start_minutes": 20
-  }
- ],
- "lesson_reserve_minutes": 12
+  "install_args": ["--torch-backend=cu126"],
+  "packages": ["kaggle==2.2.5", "torch==2.11.0", "transformers==5.20.2", "peft==0.21.2", "accelerate==1.16.0", "bitsandbytes==0.51.0"]
+ }
 }

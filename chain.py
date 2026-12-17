@@ -73,7 +73,8 @@ def run(folder, job_file, limit):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     if not LOCAL:
-        subprocess.Popen([sys.executable, "-m", "http.server", "8080", "--directory", str(OUT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen([sys.executable, "-m", "http.server", "8080", "--directory", str(OUT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         env={k: v for k, v in os.environ.items() if k != "KAGGLE_API_TOKEN"})    # only the Kaggle CLI gets that token
     folder, job_file, ran = HERE, Path(os.environ.get("STAGE_JOB", HERE / "job.json")), []
     job = json.loads(job_file.read_text())
     limit = deadline(job)

@@ -2,6 +2,15 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-17] Job `seal-a100-1`: the SEAL redo of the texting model runs on the A100, with nearly all the credit that is left
+**Who decided.** Daniel: "can we use an azure gpu for this ... i kinda just wanna use the credits and the platform". He was told that his chat data goes to the Azure machine and that the run uses nearly all the credit, including the 20 EUR reserve of `AGENTS.md`. He then put his Kaggle token into the app's secrets and said "Token is in".
+This ends the stop on compute of 2026-12-16 for this one job.
+**What runs.** The new stage `kaggle-notebook` runs the private notebook `daniel-llm-seal-trained-writer`: a QUICK run, then seed 0, then further seeds until the limit. 4.6 hours at most, no run goes on in the last 10 minutes.
+**Plan and gate.** In the private repo `daniel-llm`, `docs/redo-plan.md`, entry of 2026-12-17. The gate tests notes, not raw text.
+**Privacy.** The machine gets the data straight from a private Kaggle dataset. Results and the full log go to a private Kaggle dataset every 15 minutes. The public status page shows fixed texts and the numbers that `job.json` lists. A self-check plants marker strings in the data, a traceback and the token, and finds none on the page or on stdout.
+**Cost.** About 6.6 EUR per hour, so about 31 EUR of the about 35 EUR left. When the credit ends, Azure disables the subscription and charges nothing.
+**Stop.** The main session stops the app at "all sessions finished" or on a failure.
+
 ## [2026-12-16] Compute stops. Write-ups come first. The branching run is dropped
 **Who decided.** Daniel, after an independent step-back review that he asked for.
 His words before the review: the texting model "can honestly be closed and finished as a write up, poker and terminal tasks i need to investigate".

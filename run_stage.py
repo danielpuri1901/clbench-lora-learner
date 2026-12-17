@@ -316,6 +316,9 @@ def main():
     if JOB["stage"].startswith("harbor"):                 # the terminal-task smoke test has its own file and its own job keys
         import harbor_stage
         return harbor_stage.run()
+    if JOB["stage"] == "kaggle-notebook":                 # a private Kaggle notebook on this GPU: its own file and job keys
+        import kaggle_notebook_stage
+        return kaggle_notebook_stage.run()
     opponents = JOB["apps"].get(APP, [])
     cpu, chains = plan(JOB["stage"], opponents) if opponents else ([], [])
     dtype = JOB.get("dtype", "auto")                      # the 4B model runs in float32 since the probe of 2026-12-15

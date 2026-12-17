@@ -6,8 +6,8 @@ Read this first in every session. Rewrite it, do not append. Keep it under 60 li
 Decide whether a small open model can learn across episodes by updating its weights.
 First bench: Continual Learning Bench poker. Second, since 2026-12-15: terminal tasks run through Harbor with Daytona sandboxes.
 
-## Where we are (2026-12-16, 07:20 CET)
-Nothing runs. The Azure app `memory-arms` is stopped (portal "Stopped", address answers 404). Daytona holds 0 sandboxes of ours.
+## Where we are (2026-12-17, 11:15 CET)
+Job `seal-a100-1` (SEAL redo of the texting model, stage `kaggle-notebook`) is about to start on `memory-arms`: 4.6 hours at most, then the app must be stopped. Check the portal before you believe this line. Daytona holds 0 sandboxes of ours.
 Poker is closed for now. Registered result: the gate stopped plan A (`referee.py --gate` exit 1).
 Exploratory stage `learn`: own-hindsight learner `sd` shows no learning; the perfect-teacher control `teach` learns (swap test +0.82 [+0.25, +1.38], 6 seeds).
 Harbor, four jobs in the night, all exit 0, copies under `results/harbor/` (git-ignored), tables under `results-tables/harbor-*.md`:
@@ -40,7 +40,7 @@ Facts for later: Daytona tier 1 is a pool of 10 vCPU, 10 GiB and 30 GiB; E2B Hob
 ## How a stage runs
 The app fetches the main branch as a tarball and runs `run_on_gpu.sh`, which runs `chain.py`: the job of `job.json` first.
 Then it runs every job with a new `"id"` that appears in `job.json` on main (checked every 2 minutes), until `"chain_deadline_utc"`.
-A start of the app runs the `job.json` of main from zero: change `job.json` before any new start, or `forks-2` runs again.
+A start of the app runs the `job.json` of main from zero: change `job.json` before any new start, or the last job runs again.
 The app bills until it is stopped. A stop destroys the results: copy first.
 
 ## Caps

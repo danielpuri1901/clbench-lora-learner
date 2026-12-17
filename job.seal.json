@@ -1,0 +1,39 @@
+{
+ "id": "seal-a100-1",
+ "chain_deadline_utc": "2026-12-17T15:45:00Z",
+ "stage": "kaggle-notebook",
+ "hours": 4.6,
+ "margin_minutes": 10,
+ "upload_minutes": 15,
+ "quick_minutes": 30,
+ "notebook": "danielpuri/daniel-llm-seal-trained-writer",
+ "inputs": [
+  {"dataset": "danielpuri/daniel-llm-v1"},
+  {"notebook_output": "danielpuri/daniel-llm-sft/5", "file_pattern": "^adapter_sft/"}
+ ],
+ "quick_setting": "QUICK",
+ "seed_setting": "SEED",
+ "hours_setting": "HOURS",
+ "overrides": {"WORKERS_PER_GPU": 2},
+ "results_dataset": "danielpuri/daniel-llm-seal-a100-results",
+ "results_title": "daniel-llm SEAL A100 results",
+ "results_file": "seal_results.json",
+ "public_words": ["passed", "inconclusive", "failed"],
+ "public_numbers": [
+  ["tasks", "tasks"], ["tasks", "development"], ["tasks", "training"], ["tasks", "held-out"],
+  ["inner setting"],
+  ["prestep", "gate", "notes minus no update"], ["prestep", "gate", "se"], ["prestep", "gate", "verdict"],
+  ["outer", "kept"], ["outer", "best beats no update"], ["outer", "best edit minus no update"], ["outer", "se"],
+  ["final", "tasks"], ["final", "the number", "mean"], ["final", "the number", "se"],
+  ["final", "pairwise", "context + trained notes - context + untrained notes", "mean"],
+  ["final", "pairwise", "context + trained notes - no update", "mean"],
+  ["seconds", "per inner update"], ["seconds", "per note job"],
+  ["hours this session"], ["peak GPU memory GiB"]
+ ],
+ "pins": {
+  "uv": "uv==0.13.15",
+  "python": "3.12",
+  "install_args": ["--torch-backend=cu126"],
+  "packages": ["kaggle==2.2.5", "torch==2.11.0", "transformers==5.20.2", "peft==0.21.2", "accelerate==1.16.0", "bitsandbytes==0.51.0"]
+ }
+}

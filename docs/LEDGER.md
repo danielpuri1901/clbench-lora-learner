@@ -2,6 +2,12 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-17] infra | The Azure trial is cancelled
+What: Daniel confirmed "Cancel it" after he was told that everything in the subscription, also his Foundry project, is deleted after 30 days. The portal says "Your subscription was canceled".
+Why: the work on the GPU is finished and the credit ends on 2026-12-22.
+Cost: the portal shows amount due 0.00 EUR. Charges before credits: 147.18 EUR, without the runs of today. About 11 EUR of credit was left, an estimate.
+Next: check the invoice of 2027-01-09. Daniel deletes the Kaggle token in his Kaggle settings.
+
 ## [2026-12-17] run | `seal-a100-2`: real notes, the gate failed, the app is stopped
 What: QUICK run and seed 0, both exit 0. The notes had a median of 10 lines and 384 tokens. The gate failed, so `memory-arms` was stopped at about 15:35 UTC: the portal shows "Stopped" and the address answers 404. All 3 uploads to the private dataset passed. Seed 1 had just started and has no result.
 Numbers are in `daniel-llm`, `docs/redo-plan.md`.

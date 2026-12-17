@@ -7,7 +7,7 @@ Decide whether a small open model can learn across episodes by updating its weig
 First bench: Continual Learning Bench poker. Second, since 2026-12-15: terminal tasks run through Harbor with Daytona sandboxes.
 
 ## Where we are (2026-12-17, 16:45 CET)
-`memory-arms` is stopped: the portal shows "Stopped" and its address answers 404. No GPU job is planned. The SEAL redo of the texting model is finished (`seal-a100-1` and `seal-a100-2`): no gain. Results are in the private repo `daniel-llm` (`docs/redo-plan.md`). Daytona holds 0 sandboxes of ours.
+The Azure trial was cancelled at 17:36 CET on 2026-12-17 (Daniel: "Cancel it"). There is no GPU app any more. Azure deletes everything in it after 30 days. The SEAL redo of the texting model is finished (`seal-a100-1` and `seal-a100-2`): no gain. Results are in the private repo `daniel-llm` (`docs/redo-plan.md`). Daytona holds 0 sandboxes of ours.
 Poker is closed for now. Registered result: the gate stopped plan A (`referee.py --gate` exit 1).
 Exploratory stage `learn`: own-hindsight learner `sd` shows no learning; the perfect-teacher control `teach` learns (swap test +0.82 [+0.25, +1.38], 6 seeds).
 Harbor, four jobs in the night, all exit 0, copies under `results/harbor/` (git-ignored), tables under `results-tables/harbor-*.md`:
@@ -34,7 +34,7 @@ Reading: the restore works; pass-rate curves exist for 2 of 5 task and model pai
 1. Done 2026-12-17: the public post about the texting model is live on danielpuri.com.
 2. Poker write-up: ask Daniel about scope and structure first. Use only the claims that the audit of 2026-12-16 leaves standing (`docs/research/2026-12-16-paper-audit.md`): the gain rewards a collapse for a weak model; an action-only, ungated hindsight target gave no learning; the update rule learns from a scripted teacher.
 3. Terminal tasks: paused. No run of Branching Policy Optimization (not a fair test at our scale, see DECISIONS). Daniel investigates first.
-4. Azure: delete the apps and cancel the trial (reminder 2026-12-18; the credit ends about 2026-12-22).
+4. Azure: cancelled. The invoice of 2027-01-09 should be 0 EUR (the portal shows amount due 0.00 and 147.18 EUR before credits). Check it once.
 Facts for later: Daytona tier 1 is a pool of 10 vCPU, 10 GiB and 30 GiB; E2B Hobby allows 10 sandboxes at once; the Azure trial has no quota for frontier models.
 
 ## How a stage runs
@@ -44,7 +44,7 @@ A start of the app runs the `job.json` of main from zero: change `job.json` befo
 The app bills until it is stopped. A stop destroys the results: copy first.
 
 ## Caps
-- Money: about 11 EUR left, an estimate: 35.13 EUR in the portal (without today's runs) minus about 24 EUR for 3.7 hours at about 6.6 EUR per A100 hour. Older EUR estimates used 4.5 and are too low.
+- GPU: only Kaggle's free hours (30 per week). No Azure, no AWS without Daniel's OK.
 - Daytona: 1.07 USD spent, 98.91 USD free credit left.
 - Never upgrade the Azure trial or the Daytona tier. No card on either.
 

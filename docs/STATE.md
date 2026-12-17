@@ -6,8 +6,9 @@ Read this first in every session. Rewrite it, do not append. Keep it under 60 li
 Decide whether a small open model can learn across episodes by updating its weights.
 First bench: Continual Learning Bench poker. Second, since 2026-12-15: terminal tasks run through Harbor with Daytona sandboxes.
 
-## Where we are (2026-12-17, 11:15 CET)
-Job `seal-a100-1` (SEAL redo of the texting model, stage `kaggle-notebook`) is about to start on `memory-arms`: 4.6 hours at most, then the app must be stopped. Check the portal before you believe this line. Daytona holds 0 sandboxes of ours.
+## Where we are (2026-12-17, 14:25 CET)
+Job `seal-a100-1` (SEAL redo of the texting model) ran from 10:14 to about 13:20 UTC. `memory-arms` is stopped: the portal shows "Stopped" and its address answers 404. Results are in the private repo `daniel-llm` (`docs/redo-plan.md`). Daytona holds 0 sandboxes of ours.
+`job.json` still holds `seal-a100-1`: a new start would run it again from zero.
 Poker is closed for now. Registered result: the gate stopped plan A (`referee.py --gate` exit 1).
 Exploratory stage `learn`: own-hindsight learner `sd` shows no learning; the perfect-teacher control `teach` learns (swap test +0.82 [+0.25, +1.38], 6 seeds).
 Harbor, four jobs in the night, all exit 0, copies under `results/harbor/` (git-ignored), tables under `results-tables/harbor-*.md`:
@@ -44,7 +45,7 @@ A start of the app runs the `job.json` of main from zero: change `job.json` befo
 The app bills until it is stopped. A stop destroys the results: copy first.
 
 ## Caps
-- Money: 147.18 EUR used, 38.54 USD left on 2026-12-17 (read in the portal), about 6.6 EUR per A100 hour. Older EUR estimates used 4.5 and are too low.
+- Money: about 15 EUR left, an estimate: 35.13 EUR in the portal (without today's run) minus about 20 EUR for 3.1 hours at about 6.6 EUR per A100 hour. Older EUR estimates used 4.5 and are too low.
 - Daytona: 1.07 USD spent, 98.91 USD free credit left.
 - Never upgrade the Azure trial or the Daytona tier. No card on either.
 

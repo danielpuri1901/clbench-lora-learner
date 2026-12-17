@@ -2,6 +2,15 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-17] run | `seal-a100-1`: two seeds finished, no gain, and a flaw in the notebook's note writer
+What: QUICK run, seed 0 (stopped at its gate, 35 minutes) and seed 1 (complete, 2.2 hours). Seed 2 was cut off by the stop of the app. All 13 uploads to the private results dataset passed.
+Result: updates on a new chat made its later replies 1.3% harder to predict. The notes were a median of 10 tokens, so this is not a test of SEAL's notes. Numbers and the flaw are in `daniel-llm`, `docs/redo-plan.md`.
+Fix on the way: kaggle 2.2.5 imports `six` without declaring it. `six==1.17.0` is now a pin in `job.json` and `job.seal.json`.
+Lesson: the status page shows numbers only, so it must also show counts that prove the input is what we think (lines and tokens per note set).
+Why: Daniel asked to use the remaining Azure credit for the SEAL redo.
+Cost: about 20 EUR, an estimate from 3.1 hours at 6.6 EUR. The portal does not show today's cost yet (35.13 EUR credit remaining).
+Next: Daniel decides whether the notebook is fixed and the gate runs again. `memory-arms` is stopped.
+
 ## [2026-12-17] feat | Stage `kaggle-notebook`: run a private Kaggle notebook on the A100
 What: `kaggle_notebook_stage.py`, `job.seal.json`, one hook in `run_stage.py`, and `chain.py` keeps the Kaggle token from its web server. `job.json` is now `seal-a100-1`.
 Checks: `kaggle_notebook_stage.py --self-check`, `chain.py --self-check` and `test_system.py --rehearse` pass.

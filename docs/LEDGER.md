@@ -2,6 +2,22 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-28] research | Which portfolio project fits Harbor, Terminal-Bench and RL
+What: a wider search after Daniel asked for one project and how long it takes. No build.
+Result:
+- Generic terminal-agent RL is taken by teams with real compute. Tmax (2606.23321): open recipe, data and code, 33% on Terminal-Bench 2.0 with 9B, and one RL run costs about 3,150 USD of Daytona sandboxes. TMin (2612.04874): the same result class on 4 workstation GPUs, about 335 USD per run by a third-party estimate, with released code and task pools; it finds that verifier-only RL about doubles reward hacking.
+- Branching RL as a solo demo exists: Forkworld (github.com/ermolushka/forkworld, post of 2026-12-14). Qwen3-1.7B with LoRA on one L40S, 390 generated bug tasks, 35 to 75 USD per run. Plain GRPO ended at 26.1% against 22.7% for the tree version, one seed.
+- The pass-rate curve from a middle step, as in our `forks-1`, is published as Executable Prefix Values (2610.17633).
+- Runtime snapshots in Harbor are an open RFC by others (harbor-framework/harbor issues 4526 and 4908), so an upstream pull request there is not a free gap.
+- Terminal-Bench 3.0 and Terminal-Bench-Science take task contributions with authorship credit, but the windows named on their pages have passed (end of May 2026 and 2026-12-01), and Science needs domain experts.
+- Solo projects that worked used a narrow domain of their own with a hard held-out gate: a Godot fine-tune (38.3% to 82.7%, about 50 USD of GPU and 100 USD of API, 9 days of evenings, 3 of 4 training cycles failed) and a DSL debugger (50.5% to 86.1% with SFT then RL on 2 A100).
+- The same recipe appears in every source: tasks that are not the benchmark, SFT first, RL only on tasks with a middle solve rate (10 to 80%), a held-out test. AfterQuery: 3.1% to 13.5% with SFT and to 17.0% with RL on Terminal-Bench 2.0.
+- Tinker's free model needs a card and a positive balance. That breaks Daniel's no-card rule.
+Why: to pick one project instead of jumping between builds.
+Cost: 0.
+Next: Daniel picks or rejects the candidate: our own small task pool in Harbor format, SFT then RL of a model of about 2B on Kaggle's free T4s with Daytona sandboxes, a held-out gate and a cheat check. It is not new research. A model of that size scores near zero on Terminal-Bench itself.
+Read: Forkworld post and AfterQuery post (extracts by query); abstracts of 2606.23321, 2612.04874 and 2610.17633; search extracts of the Terminal-Bench contribution pages, Harbor issues 4526 and 4908, the Tinker and Harbor Hub pricing pages, and three solo write-ups. Not read: the Tmax and TMin papers, their code.
+
 ## [2026-12-28] research | How research teams train terminal agents, and what Harbor does in it
 What: a short read of Harbor's docs, the OpenThoughts-Agent release and four papers, after Daniel stopped the workshop paper.
 Result:

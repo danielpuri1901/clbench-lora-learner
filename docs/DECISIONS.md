@@ -2,6 +2,13 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-28] The portfolio project is a Forkworld-style build on Kaggle and Daytona
+**Who decided.** Daniel: "I think we should do Forkworld with Kaggle and Daytona". After the check for a multi-agent alternative: "I like Forkworld on Kaggle Daytona".
+**What it means.** Branching RL for a small coding agent: sandbox forks, sibling rollouts, and a tree version of GRPO compared with plain GRPO on held-out tasks. The reference is github.com/ermolushka/forkworld (Qwen3-1.7B with LoRA, 390 generated tasks, all on Modal). Ours uses Kaggle's free T4s for the model and Daytona for the sandboxes.
+**Not decided.** The plan, the task pool, the model size and the size of a run. Nothing is built. Daniel asked for no build plans until he asks.
+**Known risk.** One run of the reference took about 18 to 38 hours on an L40S (from its cost per run and Modal's price). A run on T4s must be smaller.
+**Checked and set aside.** Hydra (2612.35149) and LEAD-RL (2611.17041) train teams of agents. Both need large models and large clusters. A team of copies with one shared reward can be a later step.
+
 ## [2026-12-28] The workshop paper is stopped; the focus is Harbor and Terminal-Bench
 **Who decided.** Daniel: "We chose to do this paper, but I don't think that's going to happen" and "I think that that's already been found, already been researched". Then: "we were testing on stuff like Terminal Bench and Harbor. Let's focus on that now."
 **Why.** VinePPO (2410.01679) already reports that value estimates barely beat a random baseline when they compare steps. Branching Policy Optimization (2607.14171), ProCredit (2609.27532) and Counterfactual Rollout Replay (2609.33875) already build step-level credit for agents. Our check was one 4B model on one game.

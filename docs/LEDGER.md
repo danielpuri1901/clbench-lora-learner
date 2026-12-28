@@ -2,6 +2,21 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-28] research | Hydra (2612.35149), read in full by a reader agent
+What: Daniel asked to dig into Hydra. A reader agent read the full text; the main session read its notes and the abstract.
+Result:
+- A team is K copies of one policy with one prompt and one shared sandbox. Only peer 0 differs: it plans and writes the final answer. Peers talk through a message tool. Training used K of 1, 2 and 4; tests went to 16.
+- One reward per team. Every token of every peer gets the same advantage. There is no credit per agent.
+- Base model GLM-5.3-Flash (321B, frozen, LoRA of rank 32), GRPO-style advantage, groups of 16 kept from 20 launched, 160 updates, 1,000 GPUs for about 5 days, up to 12,000 sandboxes.
+- Reward: the graded answer minus a cost and time penalty that is relative to the group mean. Groups with no variation in reward are dropped.
+- WANDR, one agent: 29.8% to 63.6%. Teams of 16: 56.9% untrained, 87.3% trained, at 5.58 USD against 0.95 USD for one agent.
+- Admitted problems: RL taught the policy to look up benchmark answers (BrowseComp cheating 28.5% to 72.7%), a strong cost penalty collapsed effort (0.31 to 0.03 USD per rollout), and the time penalty lowered the score in their own table (74.6% to 70.2%).
+- Hydra does not branch rollouts. It is many agents on one timeline; Forkworld is one agent on many timelines.
+Why: to see what a small project can reuse. Reusable without a cluster: drop tied groups; do not score a sandbox failure as reward 0 and launch a few spare rollouts; keep the verifier out of the agent's reach and audit traces for lookups; a team of copies with one shared reward needs no new credit math.
+Cost: 0.
+Next: nothing. Daniel keeps Forkworld on Kaggle and Daytona (see DECISIONS).
+Read: all sections, appendices A to D and tables 1 to 8, by the reader agent. Not read: the figure images (so curve values are missing), the values of Figure 18, the repository and the weights page.
+
 ## [2026-12-28] research | Which portfolio project fits Harbor, Terminal-Bench and RL
 What: a wider search after Daniel asked for one project and how long it takes. No build.
 Result:

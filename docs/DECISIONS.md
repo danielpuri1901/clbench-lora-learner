@@ -2,6 +2,12 @@
 
 Choices a later session must not reopen. Newest first.
 
+## [2026-12-28] The workshop paper is stopped; the focus is Harbor and Terminal-Bench
+**Who decided.** Daniel: "We chose to do this paper, but I don't think that's going to happen" and "I think that that's already been found, already been researched". Then: "we were testing on stuff like Terminal Bench and Harbor. Let's focus on that now."
+**Why.** VinePPO (2410.01679) already reports that value estimates barely beat a random baseline when they compare steps. Branching Policy Optimization (2607.14171), ProCredit (2609.27532) and Counterfactual Rollout Replay (2609.33875) already build step-level credit for agents. Our check was one 4B model on one game.
+**What stops.** The SEA short paper, the go or no-go of 2026-12-31, the hindsight test on Kaggle, and Daniel's tasks for the paper (the OpenReview account and the mail to the organizers in `docs/HELD.md`).
+**What stays.** `credit_check.py` and its table, as an exploratory result.
+
 ## [2026-12-17] Job `seal-a100-1`: the SEAL redo of the texting model runs on the A100, with nearly all the credit that is left
 **Who decided.** Daniel: "can we use an azure gpu for this ... i kinda just wanna use the credits and the platform". He was told that his chat data goes to the Azure machine and that the run uses nearly all the credit, including the 20 EUR reserve of `AGENTS.md`. He then put his Kaggle token into the app's secrets and said "Token is in".
 This ends the stop on compute of 2026-12-16 for this one job.

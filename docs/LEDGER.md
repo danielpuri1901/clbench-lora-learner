@@ -2,6 +2,18 @@
 
 Append-only, newest first. Entry format: `## [YYYY-MM-DD] type | title`, then What, Why, Cost, Next.
 
+## [2026-12-28] research | How research teams train terminal agents, and what Harbor does in it
+What: a short read of Harbor's docs, the OpenThoughts-Agent release and four papers, after Daniel stopped the workshop paper.
+Result:
+- Harbor runs the agent in a sandbox and grades each run. It does not update weights. Its docs say "Harbor focuses on trajectory generation. You'll need an RL training framework", and its RL tutorial pairs it with a trainer (Tinker). https://github.com/harbor-framework/docs/blob/main/examples/rl-optimization.mdx and https://docs.harborframework.com/tutorials/tinker
+- OpenThoughts-Agent, which is built on Harbor: full SFT of Qwen3-32B on 100,000 teacher runs lifts Terminal-Bench 2.0 from 7.5 to 26.2 and TBLite from 13.7 to 41.3. RL is explored "briefly": Qwen3-8B, 9,437 SFT runs first, then RLOO in SkyRL on 5,000 tasks that are not a benchmark, 8 samples per task, Daytona sandboxes. https://huggingface.co/open-thoughts/OpenThinkerAgent-32B and https://huggingface.co/open-thoughts/OpenThinkerAgent-8B-RL
+- Branching Policy Optimization (2607.14171) was tested on WebShop, ALFWorld and SWE-bench with Qwen2.5-7B and 8 A100-80GB per run, not on Terminal-Bench. Counterfactual Rollout Replay (2609.33875) is the same idea for SWE-bench: 41.7% against 36.7% for GRPO at equal wall-clock, with a 14B policy. Both are research-only.
+- Terminal-Bench 2.0 has 89 tasks, and frontier agents score under 65% (2601.11868).
+Why: Daniel's picture was "Harbor trains with the benchmarks, Daytona runs the VMs, BPO is the RL method inside". Two corrections: Harbor does not train, and the benchmark is the test, not the training set. One missing part: SFT comes first and gives most of the gain.
+Cost: 0.
+Next: Daniel confirms the next step. Proposed: Harbor and vLLM in one Kaggle notebook, 3 tasks of `smoke-1` again. His T4 test of 2026-11-23 (repo `gpu-experiments`) served a 7B model at 231 output tokens per second with 16 parallel requests, so this is plausible but not tried.
+Read: the OpenThoughts blog post in full; search extracts of the Harbor README, the Harbor RL pages, both model cards and the RL dataset card; abstracts of 2601.11868, 2607.01415 and 2609.33875; section 6.1 of 2607.14171. Not read: the OpenThoughts paper, the SkyRL code.
+
 ## [2026-12-17] research | Saved poker hands: cheap credit misses the move that mattered
 What: `credit_check.py` measures the true value of 14,573 saved moves of `sd` and compares two signals with it. Table: `results-tables/credit-check.md`. Reading: last section of the research note.
 Result: the outcome of the hand finds the direction of a move in 54% and 52% of cases, close to a coin. Progress with a perfect critic finds it in 78% and 71%, but finds the worst mistake in only 36% and 31% of lost hands, not more often than the rule "blame the first move" (40% and 49%).

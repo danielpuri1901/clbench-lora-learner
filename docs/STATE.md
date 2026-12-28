@@ -6,8 +6,8 @@ Read this first in every session. Rewrite it, do not append. Keep it under 60 li
 Decide whether a small open model can learn across episodes by updating its weights.
 First bench: Continual Learning Bench poker. Second, since 2026-12-15: terminal tasks run through Harbor with Daytona sandboxes.
 
-## Where we are (2026-12-17, evening)
-Goal since tonight: a 4-page short paper for the SEA workshop at ICLR 2027 (tentative deadline 2027-02-01). Daniel's rule: zero cost, no free ticket means no trip. Go or no-go: 2026-12-31.
+## Where we are (2026-12-28)
+The workshop paper is stopped (Daniel, 2026-12-28, see DECISIONS). Focus now: learn Harbor and Terminal-Bench the way research teams use them. The findings below are from 2026-12-17 and before.
 First result, exploratory (`credit_check.py`, `results-tables/credit-check.md`): on saved poker hands the outcome is close to a coin as credit, and progress with a perfect critic finds the worst mistake in 36% and 31% of lost hands.
 The Azure trial was cancelled at 17:36 CET on 2026-12-17 (Daniel: "Cancel it"). There is no GPU app any more. Azure deletes everything in it after 30 days. The SEAL redo of the texting model is finished (`seal-a100-1` and `seal-a100-2`): no gain. Results are in the private repo `daniel-llm` (`docs/redo-plan.md`). Daytona holds 0 sandboxes of ours.
 Poker is closed for now. Registered result: the gate stopped plan A (`referee.py --gate` exit 1).
@@ -30,11 +30,11 @@ Reading: the restore works; pass-rate curves exist for 2 of 5 task and model pai
 - `docs/design.md`: the poker pre-registration with amendment 1. `referee.py`: frozen, SHA-256 in `docs/DECISIONS.md`. `phase2_tables.py`: the second code path.
 - `results/phase2/stage01` and `explore01` (git-ignored) and their tables in `results-tables/`.
 
-## Next (decided 2026-12-16: compute stops, write-ups first)
+## Next (2026-12-28: the paper is stopped, Harbor and Terminal-Bench are the focus)
 1. The texting post is live on danielpuri.com.
-2. Poker write-up: folded into the credit paper. Ask Daniel about scope and structure first. Use only the claims that the audit of 2026-12-16 leaves standing (`docs/research/2026-12-16-paper-audit.md`): the gain rewards a collapse for a weak model; an action-only, ungated hindsight target gave no learning; the update rule learns from a scripted teacher.
-3. The credit paper (`docs/research/2026-12-17-does-agent-credit-point-at-the-right-step.md`). Next test: the hindsight signal on the same hands, forward passes of Qwen3-4B on Kaggle's free GPU. Waits for Daniel's OK, because the prompts would go to a private Kaggle dataset. Then terminal tasks with a pass rate of 0.3 to 0.7. No run of Branching Policy Optimization itself (see DECISIONS).
-   Daniel: OpenReview account, the mail in `docs/HELD.md`, and he writes the paper text himself (workshop rule).
+2. Poker write-up: optional and not decided, because the credit paper is stopped. Ask Daniel about scope and structure first. Use only the claims that the audit of 2026-12-16 leaves standing (`docs/research/2026-12-16-paper-audit.md`): the gain rewards a collapse for a weak model; an action-only, ungated hindsight target gave no learning; the update rule learns from a scripted teacher.
+3. Harbor and Terminal-Bench (`docs/LEDGER.md`, 2026-12-28). How research teams do it: train on a task pool that is not the benchmark, first SFT on a teacher's runs, then RL with an outcome-only estimator (RLOO in SkyRL), Daytona sandboxes, Terminal-Bench 2.0 as the test. Harbor runs and grades; a separate trainer updates the weights. No run of Branching Policy Optimization itself (see DECISIONS).
+   Proposed, not yet confirmed by Daniel: (a) Harbor and vLLM in one Kaggle notebook on the free T4s, 3 tasks of `smoke-1` again; (b) score Qwen3-8B, its SFT checkpoint and its RL checkpoint on the 20 fixed tasks; (c) one RLOO update on one task. The hindsight test is dropped.
 4. Azure: cancelled. The invoice of 2027-01-09 should be 0 EUR (the portal shows amount due 0.00 and 147.18 EUR before credits). Check it once.
 Facts for later: Daytona tier 1 is a pool of 10 vCPU, 10 GiB and 30 GiB; E2B Hobby allows 10 sandboxes at once; the Azure trial has no quota for frontier models.
 
